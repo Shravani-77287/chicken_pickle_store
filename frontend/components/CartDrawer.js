@@ -23,6 +23,8 @@ import {
   Check,
   Tag,
   MessageCircle,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 
 const loadRazorpaySDK = () => {
@@ -37,6 +39,18 @@ const loadRazorpaySDK = () => {
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
   });
+};
+
+const getAddressStorageKey = () => {
+  try {
+    const rawUser = localStorage.getItem('customer_user');
+    if (rawUser) {
+      const u = JSON.parse(rawUser);
+      const uid = u?._id || u?.id || u?.email;
+      if (uid) return `pickle_addresses_${String(uid).toLowerCase().trim()}`;
+    }
+  } catch (e) {}
+  return 'pickle_addresses_guest';
 };
 
 function CartDrawer() {
@@ -61,7 +75,9 @@ function CartDrawer() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState('');
 
-  // Dynamic Customer State (loaded from logged-in user or saved address)
+  // Multiple Saved Addresses & Active Customer Address
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [addressLabel, setAddressLabel] = useState('Home');
   const [customer, setCustomer] = useState({
     name: '',
     phone: '',
@@ -69,21 +85,57 @@ function CartDrawer() {
     pincode: '',
   });
 
-  // Pre-fill customer info when drawer opens
+  // Load saved addresses & customer defaults when drawer opens
   useEffect(() => {
     if (!isCartOpen) return;
     try {
       const rawUser = localStorage.getItem('customer_user');
-      const savedAddress = localStorage.getItem('pickle_saved_address');
       const userObj = rawUser ? JSON.parse(rawUser) : null;
-      const addrObj = savedAddress ? JSON.parse(savedAddress) : null;
+      const addrKey = getAddressStorageKey();
+      const rawList = localStorage.getItem(addrKey);
+      let list = rawList ? JSON.parse(rawList) : [];
 
-      setCustomer((prev) => ({
-        name: prev.name || userObj?.name || '',
-        phone: prev.phone || userObj?.phone || '',
-        address: prev.address || addrObj?.address || '',
-        pincode: prev.pincode || addrObj?.pincode || '',
-      }));
+      // Migrate legacy single address if present
+      const legacyAddr = localStorage.getItem('pickle_saved_address');
+      if (list.length === 0 && legacyAddr) {
+        const parsedLegacy = JSON.parse(legacyAddr);
+        if (parsedLegacy?.address) {
+          list = [
+            {
+              id: `addr_${Date.now()}`,
+              label: 'Home',
+              name: userObj?.name || '',
+              phone: userObj?.phone || '',
+              address: parsedLegacy.address,
+              pincode: parsedLegacy.pincode || '',
+            },
+          ];
+          localStorage.setItem(addrKey, JSON.stringify(list));
+        }
+      }
+
+      setSavedAddresses(list);
+
+      if (list.length > 0) {
+        const primary = list[0];
+        setCustomer((prev) =>
+          prev.address
+            ? prev
+            : {
+                name: primary.name || userObj?.name || '',
+                phone: primary.phone || userObj?.phone || '',
+                address: primary.address || '',
+                pincode: primary.pincode || '',
+              }
+        );
+      } else {
+        setCustomer((prev) => ({
+          name: prev.name || userObj?.name || '',
+          phone: prev.phone || userObj?.phone || '',
+          address: prev.address || '',
+          pincode: prev.pincode || '',
+        }));
+      }
     } catch (e) {}
   }, [isCartOpen]);
 
@@ -101,7 +153,6 @@ function CartDrawer() {
     0
   );
 
-  // Re-validate coupon automatically when cart items change
   useEffect(() => {
     if (!appliedCoupon?.code) return;
     if (itemsTotal === 0) {
@@ -173,11 +224,42 @@ function CartDrawer() {
 
   const handleSaveAddress = (e) => {
     e.preventDefault();
-    localStorage.setItem(
-      'pickle_saved_address',
-      JSON.stringify({ address: customer.address, pincode: customer.pincode })
+    const newEntry = {
+      id: `addr_${Date.now()}`,
+      label: addressLabel || 'Home',
+      name: customer.name.trim(),
+      phone: customer.phone.trim(),
+      address: customer.address.trim(),
+      pincode: customer.pincode.trim(),
+    };
+
+    const filtered = savedAddresses.filter(
+      (a) => !(a.address === newEntry.address && a.pincode === newEntry.pincode)
     );
+    const updatedList = [newEntry, ...filtered].slice(0, 5);
+    setSavedAddresses(updatedList);
+    try {
+      localStorage.setItem(getAddressStorageKey(), JSON.stringify(updatedList));
+    } catch (err) {}
     setShowAddressModal(false);
+  };
+
+  const handleSelectSavedAddress = (addr) => {
+    setCustomer({
+      name: addr.name,
+      phone: addr.phone,
+      address: addr.address,
+      pincode: addr.pincode,
+    });
+    setShowAddressModal(false);
+  };
+
+  const handleDeleteSavedAddress = (id) => {
+    const updated = savedAddresses.filter((a) => a.id !== id);
+    setSavedAddresses(updated);
+    try {
+      localStorage.setItem(getAddressStorageKey(), JSON.stringify(updated));
+    } catch (err) {}
   };
 
   const isAddressComplete =
@@ -647,7 +729,7 @@ function CartDrawer() {
                   ) : (
                     <>
                       <p className="text-xs font-bold text-amber-400">Delivery Address Required</p>
-                      <p className="text-[11px] text-gray-400">Add your address & 6-digit PIN code to checkout</p>
+                      <p className="text-[11px] text-gray-400">Select or add a 6-digit PIN delivery address</p>
                     </>
                   )}
                 </div>
@@ -657,7 +739,7 @@ function CartDrawer() {
                 onClick={() => setShowAddressModal(true)}
                 className="text-xs font-extrabold text-emerald-400 hover:underline shrink-0 ml-2"
               >
-                {isAddressComplete ? 'Change' : 'Add'}
+                {isAddressComplete ? 'Change' : 'Select / Add'}
               </button>
             </div>
           </div>
@@ -733,14 +815,12 @@ function CartDrawer() {
           </div>
         )}
 
+        {/* MULTIPLE SAVED ADDRESSES & ADD NEW MODAL */}
         {showAddressModal && (
-          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-            <form
-              onSubmit={handleSaveAddress}
-              className="bg-[#1e1e1e] p-6 rounded-3xl max-w-sm w-full space-y-4 border border-gray-800 text-white"
-            >
+          <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+            <div className="bg-[#1e1e1e] p-6 rounded-3xl max-w-sm w-full space-y-4 border border-gray-800 text-white max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between">
-                <h3 className="font-black text-lg">Delivery Details</h3>
+                <h3 className="font-black text-lg">Delivery Addresses</h3>
                 <button
                   type="button"
                   onClick={() => setShowAddressModal(false)}
@@ -750,7 +830,78 @@ function CartDrawer() {
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs">
+              {/* Saved Address Cards */}
+              {savedAddresses.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold text-gray-400 uppercase block">
+                    Saved Addresses (Tap to Select)
+                  </span>
+                  {savedAddresses.map((addr) => {
+                    const isSelected =
+                      customer.address === addr.address && customer.pincode === addr.pincode;
+                    return (
+                      <div
+                        key={addr.id}
+                        onClick={() => handleSelectSavedAddress(addr)}
+                        className={`p-3 rounded-2xl border cursor-pointer transition flex items-start justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-emerald-950/70 border-emerald-500'
+                            : 'bg-[#2a2a2a] border-gray-700 hover:border-gray-500'
+                        }`}
+                      >
+                        <div className="text-xs space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="bg-emerald-600/30 text-emerald-300 text-[10px] font-black px-2 py-0.5 rounded">
+                              {addr.label}
+                            </span>
+                            <span className="font-bold text-white">{addr.name}</span>
+                          </div>
+                          <p className="text-[11px] text-gray-300">
+                            {addr.address} - <strong>{addr.pincode}</strong>
+                          </p>
+                          <p className="text-[10px] text-gray-400">{addr.phone}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSavedAddress(addr.id);
+                          }}
+                          className="text-gray-400 hover:text-red-400 p-1"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Add / Edit Address Form */}
+              <form onSubmit={handleSaveAddress} className="space-y-3 text-xs pt-2 border-t border-gray-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-gray-300 flex items-center gap-1">
+                    <Plus size={13} className="text-emerald-400" /> Save New Address
+                  </span>
+                  <div className="flex gap-1">
+                    {['Home', 'Office', 'Other'].map((lbl) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() => setAddressLabel(lbl)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                          addressLabel === lbl
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#2a2a2a] text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div>
                   <label className="text-gray-400 block mb-1">Full Name *</label>
                   <input
@@ -797,15 +948,15 @@ function CartDrawer() {
                     className="w-full p-2.5 rounded-xl bg-[#2a2a2a] border border-gray-700 text-white"
                   />
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                className="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs hover:bg-emerald-700"
-              >
-                Save & Continue
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  className="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs hover:bg-emerald-700"
+                >
+                  Save & Use This Address
+                </button>
+              </form>
+            </div>
           </div>
         )}
 

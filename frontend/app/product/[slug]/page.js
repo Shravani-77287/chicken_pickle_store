@@ -21,14 +21,19 @@ import {
   Share2,
   CheckCircle2,
   MessageSquare,
+  Heart,
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const [product, setProduct] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+
+  // Wishlist State
+  const [isWishlisted, setIsWishlisted] = useState(false);
 
   // Reviews State
   const [reviews, setReviews] = useState([]);
@@ -41,13 +46,42 @@ export default function ProductDetailPage() {
 
   const { totalItems, setIsCartOpen, addToCart } = useCart();
 
+  const getWishlistKey = () => {
+    try {
+      const raw = localStorage.getItem('customer_user');
+      if (raw) {
+        const u = JSON.parse(raw);
+        const uid = u?._id || u?.id || u?.email;
+        if (uid) return `pickle_wishlist_${String(uid).toLowerCase().trim()}`;
+      }
+    } catch (e) {}
+    return 'pickle_wishlist_guest';
+  };
+
   const fetchProductAndReviews = async () => {
     try {
-      const res = await API.get(`/products/${slug}`);
+      const [res, allRes] = await Promise.all([
+        API.get(`/products/${slug}`),
+        API.get('/products').catch(() => ({ data: [] })),
+      ]);
+
       setProduct(res.data);
       if (res.data.variants?.length > 0) {
         setSelectedVariant((prev) => prev || res.data.variants[0]);
       }
+
+      // Check wishlist status
+      try {
+        const saved = localStorage.getItem(getWishlistKey());
+        const list = saved ? JSON.parse(saved) : [];
+        setIsWishlisted(list.includes(res.data._id));
+      } catch (e) {}
+
+      // Pick up to 3 other varieties for "You May Also Like"
+      const others = (allRes.data || [])
+        .filter((p) => p._id !== res.data._id)
+        .slice(0, 3);
+      setRelatedProducts(others);
 
       const reviewsRes = await API.get(`/reviews/${res.data._id}`).catch(() => ({ data: [] }));
       setReviews(reviewsRes.data);
@@ -63,6 +97,20 @@ export default function ProductDetailPage() {
     if (!slug) return;
     fetchProductAndReviews();
   }, [slug]);
+
+  const handleToggleWishlist = () => {
+    if (!product?._id) return;
+    try {
+      const key = getWishlistKey();
+      const saved = localStorage.getItem(key);
+      const list = saved ? JSON.parse(saved) : [];
+      const next = list.includes(product._id)
+        ? list.filter((id) => id !== product._id)
+        : [...list, product._id];
+      localStorage.setItem(key, JSON.stringify(next));
+      setIsWishlisted(next.includes(product._id));
+    } catch (e) {}
+  };
 
   const handleShare = () => {
     if (typeof window !== 'undefined') {
@@ -165,8 +213,8 @@ export default function ProductDetailPage() {
           {/* Info & Variant Selection Column */}
           <div className="flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
                   <span
                     title="Non-Vegetarian Product"
                     className="w-5 h-5 border-2 border-red-700 flex items-center justify-center rounded-sm bg-white"
@@ -178,13 +226,27 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
 
-                <button
-                  onClick={handleShare}
-                  className="text-xs font-bold text-gray-600 hover:text-red-800 flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full transition"
-                >
-                  <Share2 size={13} />
-                  <span>{copied ? 'Link Copied!' : 'Share'}</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handleToggleWishlist}
+                    className={`text-xs font-bold flex items-center gap-1 px-3 py-1.5 rounded-full border transition ${
+                      isWishlisted
+                        ? 'bg-pink-50 text-pink-700 border-pink-200'
+                        : 'bg-gray-100 text-gray-600 border-transparent hover:text-pink-700'
+                    }`}
+                  >
+                    <Heart size={13} fill={isWishlisted ? 'currentColor' : 'none'} />
+                    <span>{isWishlisted ? 'Saved' : 'Wishlist'}</span>
+                  </button>
+
+                  <button
+                    onClick={handleShare}
+                    className="text-xs font-bold text-gray-600 hover:text-red-800 flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full transition"
+                  >
+                    <Share2 size={13} />
+                    <span>{copied ? 'Copied!' : 'Share'}</span>
+                  </button>
+                </div>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{product.name}</h1>
@@ -368,7 +430,6 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Write a Review Form */}
           {isLoggedIn ? (
             <form onSubmit={handleReviewSubmit} className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200 space-y-3">
               <span className="text-xs font-black text-gray-900 block">Rate & Review this Pickle</span>
@@ -384,7 +445,6 @@ export default function ProductDetailPage() {
                 </p>
               )}
 
-              {/* 1-5 Star Picker */}
               <div className="flex items-center gap-1.5">
                 {[1, 2, 3, 4, 5].map((starValue) => (
                   <button
@@ -434,7 +494,6 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Reviews List */}
           {reviews.length === 0 ? (
             <p className="text-xs text-gray-500 text-center py-4">
               No written reviews yet. Be the first to review this batch!
@@ -474,6 +533,62 @@ export default function ProductDetailPage() {
             </div>
           )}
         </div>
+
+        {/* "You May Also Like" Recommendations */}
+        {relatedProducts.length > 0 && (
+          <section className="space-y-4 pt-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-gray-900">You May Also Like</h3>
+              <Link href="/" className="text-xs font-bold text-red-800 hover:underline">
+                View All Pickles ➔
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {relatedProducts.map((item) => {
+                const baseVariant = item.variants?.[0];
+                return (
+                  <Link
+                    key={item._id}
+                    href={`/product/${item.slug || item._id}`}
+                    className="bg-white rounded-2xl border border-amber-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between group"
+                  >
+                    <div>
+                      <div className="h-36 bg-gray-200 relative overflow-hidden">
+                        <img
+                          src={item.images?.[0]}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                        />
+                        <span className="absolute top-2.5 left-2.5 bg-red-800 text-white text-[10px] px-2 py-0.5 rounded font-bold">
+                          🌶️ {item.spiceLevel || 'Medium'}
+                        </span>
+                      </div>
+                      <div className="p-4 space-y-1">
+                        <h4 className="font-bold text-sm text-gray-900 group-hover:text-red-800 transition">
+                          {item.name}
+                        </h4>
+                        <p className="text-[11px] text-gray-500 line-clamp-2">{item.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-4 flex items-center justify-between text-xs pt-2 border-t border-gray-100">
+                      <span className="font-black text-red-800">
+                        From ₹{baseVariant?.price || 299}{' '}
+                        <span className="text-[10px] text-gray-400 font-normal">
+                          ({baseVariant?.weight || '250g'})
+                        </span>
+                      </span>
+                      <span className="font-bold text-red-900 bg-amber-100 px-2.5 py-1 rounded-lg">
+                        View Jar
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     </main>
   );

@@ -17,6 +17,7 @@ import {
   LogIn,
   LogOut,
   Search,
+  Heart,
 } from 'lucide-react';
 import API from '../lib/api';
 import { useCart } from '../context/CartContext';
@@ -31,6 +32,10 @@ export default function HomePage() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [customerUser, setCustomerUser] = useState(null);
 
+  // Wishlist State
+  const [wishlistIds, setWishlistIds] = useState([]);
+  const [onlyWishlist, setOnlyWishlist] = useState(false);
+
   // Search, Filter & Sort States
   const [searchQuery, setSearchQuery] = useState('');
   const [spiceFilter, setSpiceFilter] = useState('All');
@@ -38,14 +43,28 @@ export default function HomePage() {
 
   const { totalItems, setIsCartOpen, addToCart } = useCart();
 
+  const getWishlistKey = (userObj) => {
+    const uid = userObj?._id || userObj?.id || userObj?.email;
+    return uid ? `pickle_wishlist_${String(uid).toLowerCase().trim()}` : 'pickle_wishlist_guest';
+  };
+
   useEffect(() => {
+    let parsedUser = null;
     const savedUser = localStorage.getItem('customer_user');
     if (savedUser) {
       try {
-        setCustomerUser(JSON.parse(savedUser));
+        parsedUser = JSON.parse(savedUser);
+        setCustomerUser(parsedUser);
       } catch (e) {
         localStorage.removeItem('customer_user');
       }
+    }
+
+    try {
+      const savedWishlist = localStorage.getItem(getWishlistKey(parsedUser));
+      setWishlistIds(savedWishlist ? JSON.parse(savedWishlist) : []);
+    } catch (e) {
+      setWishlistIds([]);
     }
 
     const fetchProducts = async () => {
@@ -70,12 +89,34 @@ export default function HomePage() {
     fetchProducts();
   }, []);
 
+  const toggleWishlist = (e, productId) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    setWishlistIds((prev) => {
+      const next = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      try {
+        localStorage.setItem(getWishlistKey(customerUser), JSON.stringify(next));
+      } catch (err) {}
+      return next;
+    });
+  };
+
   const handleCustomerLogout = () => {
     localStorage.removeItem('customer_token');
     localStorage.removeItem('customer_user');
     window.dispatchEvent(new Event('auth-change'));
     setCustomerUser(null);
     setShowProfileModal(false);
+    setOnlyWishlist(false);
+    try {
+      const guestWishlist = localStorage.getItem('pickle_wishlist_guest');
+      setWishlistIds(guestWishlist ? JSON.parse(guestWishlist) : []);
+    } catch (e) {
+      setWishlistIds([]);
+    }
   };
 
   const handleVariantSelect = (productId, variant) => {
@@ -89,6 +130,10 @@ export default function HomePage() {
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = products.filter((product) => {
+      if (onlyWishlist && !wishlistIds.includes(product._id)) {
+        return false;
+      }
+
       const matchesSpice =
         spiceFilter === 'All' ||
         (product.spiceLevel || 'Medium').toLowerCase() === spiceFilter.toLowerCase();
@@ -115,12 +160,13 @@ export default function HomePage() {
     }
 
     return filtered;
-  }, [products, searchQuery, spiceFilter, sortBy]);
+  }, [products, searchQuery, spiceFilter, sortBy, onlyWishlist, wishlistIds]);
 
   const resetFilters = () => {
     setSearchQuery('');
     setSpiceFilter('All');
     setSortBy('newest');
+    setOnlyWishlist(false);
   };
 
   return (
@@ -214,7 +260,7 @@ export default function HomePage() {
         </p>
       </section>
 
-      {/* Search, Spice Filter & Sort Controls */}
+      {/* Search, Spice Filter, Wishlist & Sort Controls */}
       <section className="max-w-6xl mx-auto px-4 mb-8 space-y-4">
         <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           {/* Search Input */}
@@ -252,9 +298,22 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Spice Level Filter Pills */}
+        {/* Spice Level & Wishlist Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <span className="text-xs font-bold text-gray-600 shrink-0 mr-1">Spice Level:</span>
+          <button
+            onClick={() => setOnlyWishlist((prev) => !prev)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap border flex items-center gap-1.5 ${
+              onlyWishlist
+                ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                : 'bg-white text-pink-700 border-pink-200 hover:bg-pink-50'
+            }`}
+          >
+            <Heart size={13} fill={onlyWishlist ? 'currentColor' : 'none'} />
+            <span>Wishlist ({wishlistIds.length})</span>
+          </button>
+
+          <span className="text-xs font-bold text-gray-400 shrink-0">|</span>
+
           {SPICE_LEVELS.map((level) => {
             const isActive = spiceFilter === level;
             return (
@@ -278,9 +337,11 @@ export default function HomePage() {
       <section className="max-w-6xl mx-auto px-4">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-bold text-gray-900">
-            Our Fresh Batches ({filteredProducts.length})
+            {onlyWishlist
+              ? `Your Saved Wishlist (${filteredProducts.length})`
+              : `Our Fresh Batches (${filteredProducts.length})`}
           </h3>
-          {(searchQuery || spiceFilter !== 'All' || sortBy !== 'newest') && (
+          {(searchQuery || spiceFilter !== 'All' || sortBy !== 'newest' || onlyWishlist) && (
             <button
               onClick={resetFilters}
               className="text-xs font-bold text-red-800 hover:underline"
@@ -295,7 +356,9 @@ export default function HomePage() {
         ) : filteredProducts.length === 0 ? (
           <div className="text-center py-12 bg-white rounded-2xl border border-amber-200 space-y-3">
             <p className="text-sm font-bold text-gray-800">
-              No pickles matched your search or spice filter.
+              {onlyWishlist
+                ? 'Your wishlist is empty. Tap the heart icon on any pickle to save it!'
+                : 'No pickles matched your search or spice filter.'}
             </p>
             <button
               onClick={resetFilters}
@@ -314,6 +377,7 @@ export default function HomePage() {
                 offerPrice > 0
                   ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100)
                   : 0;
+              const isWishlisted = wishlistIds.includes(product._id);
 
               return (
                 <div
@@ -335,6 +399,20 @@ export default function HomePage() {
                         <span className="absolute top-3 right-3 bg-green-600 text-white text-xs px-2 py-1 rounded-md font-black">
                           {discountPercent}% OFF
                         </span>
+
+                        {/* Wishlist Heart Button */}
+                        <button
+                          type="button"
+                          onClick={(e) => toggleWishlist(e, product._id)}
+                          aria-label="Save to Wishlist"
+                          className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center transition hover:scale-110"
+                        >
+                          <Heart
+                            size={16}
+                            className={isWishlisted ? 'text-pink-600' : 'text-gray-500'}
+                            fill={isWishlisted ? 'currentColor' : 'none'}
+                          />
+                        </button>
                       </div>
                     </Link>
 
@@ -358,7 +436,7 @@ export default function HomePage() {
                         <span className="text-xs font-semibold text-gray-600 mb-1.5 block">
                           Select Jar Size:
                         </span>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           {product.variants?.map((variant) => {
                             const isSelected = currentVariant?.weight === variant.weight;
                             return (
