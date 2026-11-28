@@ -7,36 +7,26 @@ import Link from 'next/link';
 import API from '../../lib/api';
 import {
   ArrowLeft,
-  Lock,
   Mail,
-  Key,
+  Lock,
   User,
   Phone,
-  HelpCircle,
-  Loader2,
+  KeyRound,
   CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 
-const SECURITY_QUESTIONS = [
-  'What is your favorite food?',
-  'What city were you born in?',
-  'What was the name of your first pet?',
-  'What is your mother’s maiden name?',
-  'What was your childhood nickname?',
-];
-
 export default function CustomerAuthPage() {
-  const [mode, setMode] = useState('login');
-  const [forgotStep, setForgotStep] = useState(1);
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [forgotStep, setForgotStep] = useState(1); // 1 = send code, 2 = verify & reset
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [securityQuestion, setSecurityQuestion] = useState(SECURITY_QUESTIONS[0]);
-  const [securityAnswer, setSecurityAnswer] = useState('');
-  const [fetchedQuestion, setFetchedQuestion] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -44,74 +34,50 @@ export default function CustomerAuthPage() {
 
   const router = useRouter();
 
-  const switchMode = (newMode) => {
-    setMode(newMode);
-    setForgotStep(1);
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
     setError('');
     setSuccessMsg('');
-  };
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
 
     try {
-      const res = await API.post('/auth/login', { email, password });
+      const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
+      const payload =
+        mode === 'login'
+          ? { email, password }
+          : { name, email, phone, password };
 
-      if (res.data.user?.isAdmin || res.data.user?.role === 'admin') {
-        setError('This is an Owner account. Please sign in via Owner Portal.');
-        setLoading(false);
-        return;
-      }
+      const { data } = await API.post(endpoint, payload);
+      const userObj = data.user || data;
 
-      localStorage.setItem('customer_token', res.data.token);
-      localStorage.setItem('customer_user', JSON.stringify(res.data.user));
+      localStorage.setItem('customer_token', data.token);
+      localStorage.setItem('customer_user', JSON.stringify(userObj));
       window.dispatchEvent(new Event('auth-change'));
+
       router.push('/');
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid email or password');
+      setError(err.response?.data?.message || 'Authentication failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRegister = async (e) => {
+  const handleSendResetCode = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setSuccessMsg('');
+    setDevOtpHint('');
 
     try {
-      const res = await API.post('/auth/register', {
-        name,
-        email,
-        phone,
-        password,
-        role: 'customer',
-        securityQuestion,
-        securityAnswer,
-      });
-
-      localStorage.setItem('customer_token', res.data.token);
-      localStorage.setItem('customer_user', JSON.stringify(res.data.user));
-      router.push('/');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleFetchQuestion = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      const res = await API.post('/auth/forgot-password/question', { email });
-      setFetchedQuestion(res.data.securityQuestion);
+      const { data } = await API.post('/auth/forgot-password', { email });
+      setSuccessMsg(data.message);
+      if (data.devOtp) {
+        setDevOtpHint(data.devOtp);
+      }
       setForgotStep(2);
     } catch (err) {
-      setError(err.response?.data?.message || 'No account found with this email');
+      setError(err.response?.data?.message || 'Could not send reset code.');
     } finally {
       setLoading(false);
     }
@@ -121,287 +87,299 @@ export default function CustomerAuthPage() {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setSuccessMsg('');
+
     try {
-      const res = await API.post('/auth/forgot-password/reset', {
+      const { data } = await API.post('/auth/reset-password', {
         email,
-        securityAnswer,
+        otp,
         newPassword,
       });
-      setSuccessMsg(res.data.message);
-      setSecurityAnswer('');
+      setSuccessMsg(data.message);
+      setOtp('');
       setNewPassword('');
-      setPassword('');
-      switchMode('login');
+      setDevOtpHint('');
+      setForgotStep(1);
+      setMode('login');
     } catch (err) {
-      setError(err.response?.data?.message || 'Incorrect security answer');
+      setError(err.response?.data?.message || 'Failed to reset password.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-amber-50 flex items-center justify-center p-4">
-      <div className="bg-white max-w-md w-full rounded-3xl p-8 shadow-sm border border-amber-200 space-y-5">
+    <main className="min-h-screen bg-amber-50 text-gray-900 flex flex-col justify-center items-center p-4">
+      <div className="w-full max-w-md space-y-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-red-800 transition"
+          className="inline-flex items-center gap-2 text-xs font-bold text-red-900 bg-amber-100 hover:bg-amber-200 px-4 py-2 rounded-full transition"
         >
           <ArrowLeft size={14} />
-          <span>Go Back to Store</span>
+          <span>Back to Storefront</span>
         </Link>
 
-        <div className="text-center space-y-1">
-          <div className="w-12 h-12 bg-red-100 text-red-800 rounded-2xl flex items-center justify-center mx-auto">
-            {mode === 'forgot' ? <HelpCircle size={24} /> : <Lock size={24} />}
+        <div className="bg-white rounded-3xl p-7 sm:p-8 border border-amber-200 shadow-sm space-y-5">
+          <div className="text-center space-y-1">
+            <h1 className="text-2xl font-black text-red-800 tracking-wide">
+              CHICKEN PICKLE STORE
+            </h1>
+            <p className="text-xs text-gray-500">
+              {mode === 'login'
+                ? 'Sign in to track orders, save wishlists & reorder fast'
+                : mode === 'register'
+                ? 'Create your customer account in seconds'
+                : 'Reset your forgotten password'}
+            </p>
           </div>
-          <h1 className="text-2xl font-black text-gray-900">
-            {mode === 'login' && 'Customer Sign In'}
-            {mode === 'register' && 'Create Customer Account'}
-            {mode === 'forgot' && 'Reset Customer Password'}
-          </h1>
-          <p className="text-xs text-gray-500">
-            {mode === 'login' && 'Sign in to order pickles & track deliveries'}
-            {mode === 'register' && 'Quick sign-up for faster checkout & order tracking'}
-            {mode === 'forgot' && 'Answer your security question to reset password'}
-          </p>
-        </div>
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold p-3 rounded-xl text-center">
-            {error}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold p-3 rounded-xl flex items-center justify-center gap-2">
-            <CheckCircle2 size={16} />
-            <span>{successMsg}</span>
-          </div>
-        )}
-
-        {mode === 'login' && (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="text-xs font-bold text-gray-700 block mb-1">Email Address</label>
-              <div className="relative">
-                <Mail size={16} className="absolute left-3.5 top-3 text-gray-400" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-bold text-gray-700">Password</label>
-                <button
-                  type="button"
-                  onClick={() => switchMode('forgot')}
-                  className="text-[11px] font-bold text-red-800 hover:underline"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-              <div className="relative">
-                <Key size={16} className="absolute left-3.5 top-3 text-gray-400" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-red-800 hover:bg-red-900 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Sign In to Store'}
-            </button>
-
-            <p className="text-center text-xs text-gray-600">
-              New customer?{' '}
+          {/* Mode Switcher Tabs (Login / Register) */}
+          {mode !== 'forgot' && (
+            <div className="grid grid-cols-2 bg-amber-50 p-1 rounded-2xl border border-amber-200">
               <button
                 type="button"
-                onClick={() => switchMode('register')}
-                className="font-black text-red-800 hover:underline"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setSuccessMsg('');
+                }}
+                className={`py-2 text-xs font-black rounded-xl transition ${
+                  mode === 'login'
+                    ? 'bg-red-800 text-white shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError('');
+                  setSuccessMsg('');
+                }}
+                className={`py-2 text-xs font-black rounded-xl transition ${
+                  mode === 'register'
+                    ? 'bg-red-800 text-white shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
               >
                 Create Account
               </button>
-            </p>
-          </form>
-        )}
-
-        {mode === 'register' && (
-          <form onSubmit={handleRegister} className="space-y-3">
-            <div className="relative">
-              <User size={16} className="absolute left-3.5 top-3 text-gray-400" />
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your Full Name"
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-              />
             </div>
+          )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="relative">
-                <Mail size={15} className="absolute left-3 top-3 text-gray-400" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-              </div>
-              <div className="relative">
-                <Phone size={15} className="absolute left-3 top-3 text-gray-400" />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="10-digit Phone"
-                  className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-              </div>
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold p-3 rounded-2xl flex items-center gap-2">
+              <AlertCircle size={16} className="shrink-0" />
+              <span>{error}</span>
             </div>
+          )}
 
-            <div className="relative">
-              <Key size={16} className="absolute left-3.5 top-3 text-gray-400" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Create Password"
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-              />
+          {successMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold p-3 rounded-2xl flex items-center gap-2">
+              <CheckCircle2 size={16} className="shrink-0" />
+              <span>{successMsg}</span>
             </div>
+          )}
 
-            <div className="bg-amber-50/80 p-3 rounded-2xl border border-amber-200 space-y-2">
-              <span className="text-[10px] font-black text-red-900 uppercase tracking-wider block">
-                Password Recovery Question
-              </span>
-              <select
-                value={securityQuestion}
-                onChange={(e) => setSecurityQuestion(e.target.value)}
-                className="w-full p-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900 bg-white"
-              >
-                {SECURITY_QUESTIONS.map((q) => (
-                  <option key={q} value={q}>
-                    {q}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={securityAnswer}
-                onChange={(e) => setSecurityAnswer(e.target.value)}
-                placeholder="Your secret answer"
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900 bg-white"
-              />
+          {devOtpHint && (
+            <div className="bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold p-3 rounded-2xl">
+              Demo Mode OTP (SMTP not configured):{' '}
+              <span className="font-mono font-black text-sm">{devOtpHint}</span>
             </div>
+          )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-red-800 hover:bg-red-900 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Create Customer Account'}
-            </button>
+          {/* LOGIN OR REGISTER FORM */}
+          {mode !== 'forgot' ? (
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5 text-xs">
+              {mode === 'register' && (
+                <>
+                  <div>
+                    <label className="font-bold text-gray-700 block mb-1">Full Name *</label>
+                    <div className="relative">
+                      <User size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Enter your name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                      />
+                    </div>
+                  </div>
 
-            <p className="text-center text-xs text-gray-600">
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="font-black text-red-800 hover:underline"
-              >
-                Sign In
-              </button>
-            </p>
-          </form>
-        )}
+                  <div>
+                    <label className="font-bold text-gray-700 block mb-1">
+                      10-Digit Mobile Number *
+                    </label>
+                    <div className="relative">
+                      <Phone size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                      <input
+                        type="tel"
+                        required
+                        pattern="[0-9]{10}"
+                        placeholder="9876543210"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
-        {mode === 'forgot' && (
-          <div className="space-y-4">
-            {forgotStep === 1 ? (
-              <form onSubmit={handleFetchQuestion} className="space-y-4">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter Registered Email"
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-red-800 text-white font-bold py-3 rounded-xl text-xs"
-                >
-                  {loading ? 'Checking...' : 'Find Security Question'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleResetPassword} className="space-y-4">
-                <div className="bg-amber-50 p-3 rounded-2xl border border-amber-200 text-xs font-bold text-gray-900">
-                  {fetchedQuestion}
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Email Address *</label>
+                <div className="relative">
+                  <Mail size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                  />
                 </div>
-                <input
-                  type="text"
-                  required
-                  value={securityAnswer}
-                  onChange={(e) => setSecurityAnswer(e.target.value)}
-                  placeholder="Security Answer"
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-                <input
-                  type="password"
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New Password"
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl text-xs"
-                >
-                  {loading ? 'Resetting...' : 'Verify & Reset Password'}
-                </button>
-              </form>
-            )}
+              </div>
 
-            <p className="text-center text-xs text-gray-600">
-              Back to{' '}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-gray-700">Password *</label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        setForgotStep(1);
+                        setError('');
+                        setSuccessMsg('');
+                      }}
+                      className="text-[11px] font-bold text-red-800 hover:underline"
+                    >
+                      Forgot Password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3 rounded-2xl text-xs transition shadow-sm disabled:opacity-50"
+              >
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Sign In'
+                  : 'Create Account'}
+              </button>
+            </form>
+          ) : forgotStep === 1 ? (
+            /* FORGOT PASSWORD STEP 1: REQUEST OTP */
+            <form onSubmit={handleSendResetCode} className="space-y-3.5 text-xs">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Registered Email *</label>
+                <div className="relative">
+                  <Mail size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="Enter your registered email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3 rounded-2xl text-xs transition disabled:opacity-50"
+              >
+                {loading ? 'Sending Code...' : 'Send 6-Digit Reset Code'}
+              </button>
+
               <button
                 type="button"
-                onClick={() => switchMode('login')}
-                className="font-black text-red-800 hover:underline"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                className="w-full text-center text-xs font-bold text-gray-600 hover:text-red-800 pt-1"
               >
-                Sign In
+                Back to Sign In
               </button>
-            </p>
-          </div>
-        )}
+            </form>
+          ) : (
+            /* FORGOT PASSWORD STEP 2: ENTER OTP & NEW PASSWORD */
+            <form onSubmit={handleResetPassword} className="space-y-3.5 text-xs">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">6-Digit Code *</label>
+                <div className="relative">
+                  <KeyRound size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    placeholder="123456"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-red-800"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">New Password *</label>
+                <div className="relative">
+                  <Lock size={15} className="absolute left-3.5 top-3 text-gray-400" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Minimum 6 characters"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 bg-amber-50/40 border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3 rounded-2xl text-xs transition disabled:opacity-50"
+              >
+                {loading ? 'Updating Password...' : 'Reset Password'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setForgotStep(1)}
+                className="w-full text-center text-xs font-bold text-gray-600 hover:text-red-800 pt-1"
+              >
+                Resend Code
+              </button>
+            </form>
+          )}
+        </div>
       </div>
-    </div>
+    </main>
   );
 }
