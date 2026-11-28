@@ -33,13 +33,13 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    securityQuestion: {
-      type: String,
-      default: 'What is your favorite food?',
-    },
-    securityAnswer: {
+    resetPasswordOtp: {
       type: String,
       default: '',
+    },
+    resetPasswordExpires: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }
