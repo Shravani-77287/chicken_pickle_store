@@ -18,6 +18,7 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
+  FileText,
 } from 'lucide-react';
 
 export default function MyOrdersPage() {
@@ -136,7 +137,9 @@ export default function MyOrdersPage() {
       <div className="max-w-3xl mx-auto px-4 pt-8 space-y-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900">My Orders</h1>
-          <p className="text-xs text-gray-500">View your pickle order history, track delivery, or reorder favorites</p>
+          <p className="text-xs text-gray-500">
+            View your pickle order history, download GST invoices, track delivery, or reorder favorites
+          </p>
         </div>
 
         {error && (
@@ -153,7 +156,7 @@ export default function MyOrdersPage() {
             <Package size={48} className="mx-auto text-gray-400" />
             <h3 className="text-lg font-black text-gray-900">No orders yet</h3>
             <p className="text-xs text-gray-500 max-w-xs mx-auto">
-              You haven’t placed any orders yet. Explore our fresh homestyle chicken pickles!
+              You haven't placed any orders yet. Explore our fresh homestyle chicken pickles!
             </p>
             <Link
               href="/"
@@ -186,7 +189,7 @@ export default function MyOrdersPage() {
                     </div>
                     <p className="text-[11px] text-gray-500 flex items-center gap-1 mt-1">
                       <Clock size={12} />
-                      {new Date(order.createdAt).toLocaleString()}
+                      {new Date(order.createdAt).toLocaleString('en-IN')}
                     </p>
                   </div>
 
@@ -210,6 +213,19 @@ export default function MyOrdersPage() {
                   ))}
                 </div>
 
+                {/* Courier Tracking Info (if dispatched) */}
+                {(order.courierPartner || order.trackingId) && (
+                  <div className="bg-blue-50/80 border border-blue-200 px-3.5 py-2 rounded-2xl text-[11px] text-blue-900 font-semibold">
+                    🚚 Courier: <strong>{order.courierPartner || 'Partner'}</strong>
+                    {order.trackingId && (
+                      <span>
+                        {' '}
+                        • Tracking ID: <strong className="font-mono">{order.trackingId}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {/* Delivery Address */}
                 <div className="bg-amber-50/70 p-3 rounded-2xl text-[11px] text-gray-700 flex items-start gap-2">
                   <MapPin size={14} className="text-red-800 shrink-0 mt-0.5" />
@@ -220,7 +236,7 @@ export default function MyOrdersPage() {
 
                 {/* Actions Footer */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {order.status !== 'Cancelled' && (
                       <Link
                         href="/track"
@@ -238,6 +254,14 @@ export default function MyOrdersPage() {
                       <CheckCircle2 size={14} />
                       <span>Reorder</span>
                     </button>
+
+                    <Link
+                      href={`/invoice/${order._id}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 px-3.5 py-2 rounded-xl transition"
+                    >
+                      <FileText size={14} />
+                      <span>Invoice</span>
+                    </Link>
                   </div>
 
                   {order.status === 'Preparing Batch' && (

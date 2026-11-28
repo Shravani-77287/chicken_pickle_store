@@ -168,7 +168,6 @@ router.post('/', async (req, res) => {
       }
     }
 
-    // Send confirmation email if user account has an email
     if (userId) {
       const orderUser = await User.findById(userId);
       if (orderUser?.email) {
@@ -180,7 +179,6 @@ router.post('/', async (req, res) => {
             <p>We have started preparing your fresh batch of homestyle chicken pickle.</p>
             <p><strong>Order Total:</strong> ₹${order.totalPrice} (${order.paymentMethod})</p>
             <p><strong>Delivery Address:</strong> ${order.customer.address} - ${order.customer.pincode}</p>
-            <p>Track your order anytime using your phone number: <strong>${order.customer.phone}</strong>.</p>
           `,
         });
       }
@@ -209,6 +207,22 @@ router.get('/my-orders', requireCustomer, async (req, res) => {
   }
 });
 
+// GET /api/orders/invoice/:id - Fetch single order for GST Tax Invoice
+router.get('/invoice/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid invoice order ID' });
+    }
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ message: 'Invoice not found' });
+    }
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to load invoice' });
+  }
+});
+
 // PUT /api/orders/:id/cancel - Customer: Cancel order & restore variant stock
 router.put('/:id/cancel', requireCustomer, async (req, res) => {
   try {
@@ -233,6 +247,9 @@ router.put('/:id/cancel', requireCustomer, async (req, res) => {
     }
 
     order.status = 'Cancelled';
+    if (order.paymentStatus === 'PAID') {
+      order.paymentStatus = 'REFUNDED';
+    }
     await order.save();
 
     for (const item of order.orderItems || []) {
@@ -278,14 +295,13 @@ router.get('/track/:identifier', async (req, res) => {
   }
 });
 
-// PUT /api/orders/:id/status - Admin: Update status, courier partner & tracking ID
+// PUT /api/orders/:id/status - Admin: Update status, paymentStatus, courier & tracking ID
 router.put('/:id/status', requireAdmin, async (req, res) => {
   try {
-    const { status, courierPartner, trackingId } = req.body;
+    const { status, paymentStatus, courierPartner, trackingId } = req.body;
     const existingOrder = await Order.findById(req.params.id);
     if (!existingOrder) return res.status(404).json({ message: 'Order not found' });
 
-    // Restore stock if admin cancels an active order
     if (status === 'Cancelled' && existingOrder.status !== 'Cancelled') {
       for (const item of existingOrder.orderItems || []) {
         if (item.product && mongoose.Types.ObjectId.isValid(item.product)) {
@@ -299,11 +315,12 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
 
     const updateFields = {};
     if (status) updateFields.status = status;
+    if (paymentStatus) updateFields.paymentStatus = paymentStatus;
     if (courierPartner !== undefined) updateFields.courierPartner = courierPartner.trim();
     if (trackingId !== undefined) updateFields.trackingId = trackingId.trim();
 
     const order = await Order.findByIdAndUpdate(req.params.id, updateFields, { new: true });
-    
+
     if (order?.user && status) {
       const orderUser = await User.findById(order.user);
       if (orderUser?.email) {
@@ -318,7 +335,7 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
         });
       }
     }
-    
+
     res.json(order);
   } catch (error) {
     res.status(500).json({ message: 'Failed to update order' });
