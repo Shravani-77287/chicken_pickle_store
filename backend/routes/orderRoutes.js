@@ -11,6 +11,26 @@ const { sendOrderEmail } = require('../utils/mailer');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'chicken_pickle_secret_key_2026';
 
+// Zone-based Indian PIN shipping calculator
+const calculateZoneShipping = (pincode, itemsTotal) => {
+  const cleanPin = String(pincode || '').trim();
+  const prefix2 = cleanPin.slice(0, 2);
+
+  let zone = 'Rest of India';
+  let baseCharge = 70;
+
+  if (['50', '51', '52', '53'].includes(prefix2)) {
+    zone = 'Telangana & AP (Local)';
+    baseCharge = 30;
+  } else if (['56', '60', '40', '11', '70', '38'].includes(prefix2)) {
+    zone = 'Metro & South Zone';
+    baseCharge = 50;
+  }
+
+  const shippingPrice = itemsTotal >= 499 ? 0 : baseCharge;
+  return { shippingPrice, baseCharge, zone };
+};
+
 const requireAdmin = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -53,7 +73,7 @@ const extractUserId = (req) => {
   return null;
 };
 
-// POST /api/orders - Validate Stock, Recalculate Price & Deduct Inventory
+// POST /api/orders - Create Order, Deduct Stock & Broadcast Live Event
 router.post('/', async (req, res) => {
   try {
     const {
@@ -68,6 +88,10 @@ router.post('/', async (req, res) => {
 
     if (!customer?.name || !customer?.phone || !customer?.address || !customer?.pincode) {
       return res.status(400).json({ message: 'Please provide complete delivery details and PIN code' });
+    }
+
+    if (!/^[1-9][0-9]{5}$/.test(customer.pincode.trim())) {
+      return res.status(400).json({ message: 'Please enter a valid 6-digit Indian PIN code' });
     }
 
     if (!Array.isArray(orderItems) || orderItems.length === 0) {
@@ -130,7 +154,7 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const shippingPrice = calculatedItemsPrice >= 499 ? 0 : 30;
+    const { shippingPrice, zone } = calculateZoneShipping(customer.pincode, calculatedItemsPrice);
     const handlingPrice = 12;
     const totalPrice = Math.max(0, calculatedItemsPrice - discountPrice + shippingPrice + handlingPrice);
 
@@ -149,6 +173,7 @@ router.post('/', async (req, res) => {
       itemsPrice: calculatedItemsPrice,
       discountPrice,
       shippingPrice,
+      shippingZone: zone,
       handlingPrice,
       totalPrice,
       paymentMethod: paymentMethod || 'Cash on Delivery (COD)',
@@ -157,6 +182,7 @@ router.post('/', async (req, res) => {
       deliveryInstruction: deliveryInstruction || 'door',
       gstinNumber: gstinNumber || '',
       couponCode: appliedCode,
+      statusHistory: [{ status: 'Preparing Batch', timestamp: new Date() }],
     });
 
     for (const item of verifiedItems) {
@@ -166,6 +192,13 @@ router.post('/', async (req, res) => {
           { $inc: { 'variants.$.stock': -item.quantity } }
         );
       }
+    }
+
+    // Broadcast real-time order & stock update to connected Admin / Storefront clients
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('new-order', order);
+      io.emit('stock-updated');
     }
 
     if (userId) {
@@ -250,6 +283,7 @@ router.put('/:id/cancel', requireCustomer, async (req, res) => {
     if (order.paymentStatus === 'PAID') {
       order.paymentStatus = 'REFUNDED';
     }
+    order.statusHistory.push({ status: 'Cancelled', timestamp: new Date() });
     await order.save();
 
     for (const item of order.orderItems || []) {
@@ -259,6 +293,12 @@ router.put('/:id/cancel', requireCustomer, async (req, res) => {
           { $inc: { 'variants.$.stock': item.quantity } }
         );
       }
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('order-updated', order);
+      io.emit('stock-updated');
     }
 
     res.json({ message: 'Order cancelled and stock restored', order });
@@ -302,6 +342,7 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
     const existingOrder = await Order.findById(req.params.id);
     if (!existingOrder) return res.status(404).json({ message: 'Order not found' });
 
+    let stockChanged = false;
     if (status === 'Cancelled' && existingOrder.status !== 'Cancelled') {
       for (const item of existingOrder.orderItems || []) {
         if (item.product && mongoose.Types.ObjectId.isValid(item.product)) {
@@ -309,17 +350,26 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
             { _id: item.product, 'variants.weight': item.weight },
             { $inc: { 'variants.$.stock': item.quantity } }
           );
+          stockChanged = true;
         }
       }
     }
 
-    const updateFields = {};
-    if (status) updateFields.status = status;
-    if (paymentStatus) updateFields.paymentStatus = paymentStatus;
-    if (courierPartner !== undefined) updateFields.courierPartner = courierPartner.trim();
-    if (trackingId !== undefined) updateFields.trackingId = trackingId.trim();
+    if (status && status !== existingOrder.status) {
+      existingOrder.status = status;
+      existingOrder.statusHistory.push({ status, timestamp: new Date() });
+    }
+    if (paymentStatus) existingOrder.paymentStatus = paymentStatus;
+    if (courierPartner !== undefined) existingOrder.courierPartner = courierPartner.trim();
+    if (trackingId !== undefined) existingOrder.trackingId = trackingId.trim();
 
-    const order = await Order.findByIdAndUpdate(req.params.id, updateFields, { new: true });
+    const order = await existingOrder.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('order-updated', order);
+      if (stockChanged) io.emit('stock-updated');
+    }
 
     if (order?.user && status) {
       const orderUser = await User.findById(order.user);

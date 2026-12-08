@@ -26,6 +26,7 @@ const orderSchema = new mongoose.Schema(
     itemsPrice: { type: Number, required: true },
     discountPrice: { type: Number, default: 0 },
     shippingPrice: { type: Number, default: 0 },
+    shippingZone: { type: String, default: 'Standard Delivery' },
     handlingPrice: { type: Number, default: 12 },
     totalPrice: { type: Number, required: true },
     paymentMethod: { type: String, required: true },
@@ -48,6 +49,12 @@ const orderSchema = new mongoose.Schema(
       enum: ['Preparing Batch', 'Packed', 'Out for Delivery', 'Delivered', 'Cancelled'],
       default: 'Preparing Batch',
     },
+    statusHistory: [
+      {
+        status: { type: String, required: true },
+        timestamp: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

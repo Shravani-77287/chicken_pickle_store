@@ -10,7 +10,7 @@ const Coupon = require('../models/Coupon');
 // POST /api/payment/create-order
 router.post('/create-order', async (req, res) => {
   try {
-    const { orderItems, couponCode, amount } = req.body;
+    const { orderItems, couponCode, amount ,pincode} = req.body;
 
     let finalAmount = Number(amount) || 0;
 
@@ -44,7 +44,13 @@ router.post('/create-order', async (req, res) => {
         }
       }
 
-      const shipping = itemsTotal >= 499 ? 0 : 30;
+      const prefix2 = String(pincode || '').trim().slice(0, 2);
+      const baseShipping = ['50', '51', '52', '53'].includes(prefix2)
+        ? 30
+        : ['56', '60', '40', '11', '70', '38'].includes(prefix2)
+        ? 50
+        : 70;
+      const shipping = itemsTotal >= 499 ? 0 : baseShipping;
       const handling = 12;
       finalAmount = Math.max(1, itemsTotal - discount + shipping + handling);
     }
