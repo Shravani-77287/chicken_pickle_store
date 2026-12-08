@@ -7,10 +7,10 @@ const API = axios.create({
 
 API.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
-    const isAdminRoute = window.location.pathname.startsWith('/admin');
-    const token = isAdminRoute
+    const isAdminPage = window.location.pathname.startsWith('/admin');
+    const token = isAdminPage
       ? localStorage.getItem('pickle_token')
-      : localStorage.getItem('customer_token');
+      : localStorage.getItem('customer_token') || localStorage.getItem('pickle_token');
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
