@@ -10,11 +10,11 @@ const Coupon = require('../models/Coupon');
 // POST /api/payment/create-order
 router.post('/create-order', async (req, res) => {
   try {
-    const { orderItems, couponCode, amount ,pincode} = req.body;
+    const { orderItems, couponCode, amount, pincode } = req.body;
 
     let finalAmount = Number(amount) || 0;
 
-    // Recalculate true amount from DB if orderItems are passed
+    // Recalculate true amount server-side from MongoDB
     if (Array.isArray(orderItems) && orderItems.length > 0) {
       let itemsTotal = 0;
       for (const item of orderItems) {
@@ -50,6 +50,7 @@ router.post('/create-order', async (req, res) => {
         : ['56', '60', '40', '11', '70', '38'].includes(prefix2)
         ? 50
         : 70;
+
       const shipping = itemsTotal >= 499 ? 0 : baseShipping;
       const handling = 12;
       finalAmount = Math.max(1, itemsTotal - discount + shipping + handling);

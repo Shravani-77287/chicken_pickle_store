@@ -159,7 +159,7 @@ router.post('/forgot-password', async (req, res) => {
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     user.resetPasswordOtp = otp;
-    user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+    user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
     await user.save();
 
     await sendOrderEmail({
@@ -174,10 +174,11 @@ router.post('/forgot-password', async (req, res) => {
       `,
     });
 
+    const isDevMode = process.env.NODE_ENV !== 'production' && !process.env.SMTP_USER;
+
     res.json({
       message: 'A 6-digit password reset code has been sent to your email.',
-      // Returned only when SMTP is not configured so local/demo users can test immediately
-      ...(!process.env.SMTP_USER && { devOtp: otp }),
+      ...(isDevMode && { devOtp: otp }),
     });
   } catch (error) {
     console.error('Forgot Password Error:', error);

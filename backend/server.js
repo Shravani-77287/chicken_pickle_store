@@ -49,7 +49,7 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Health Check Endpoint (keeps Render awake when pinged)
+// Health check endpoint (keeps Render free tier awake when pinged)
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'OK',
@@ -58,7 +58,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Mount API Routes
+// Mount API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
