@@ -53,6 +53,19 @@ const getAddressStorageKey = () => {
   return 'pickle_addresses_guest';
 };
 
+const getZoneShippingInfo = (pincode) => {
+  const clean = String(pincode || '').trim();
+  const prefix2 = clean.slice(0, 2);
+
+  if (['50', '51', '52', '53'].includes(prefix2)) {
+    return { baseFee: 30, zoneName: 'Telangana & AP (Local)', eta: '1–2 Days' };
+  }
+  if (['56', '60', '40', '11', '70', '38'].includes(prefix2)) {
+    return { baseFee: 50, zoneName: 'Metro & South Zone', eta: '2–4 Days' };
+  }
+  return { baseFee: 70, zoneName: 'Rest of India', eta: '3–6 Days' };
+};
+
 function CartDrawer() {
   const { cartItems = [], isCartOpen, setIsCartOpen, updateQuantity, clearCart } = useCart();
   const router = useRouter();
@@ -85,7 +98,14 @@ function CartDrawer() {
     pincode: '',
   });
 
-  // Load saved addresses & customer defaults when drawer opens
+  // Live PIN Lookup State
+  const [pinLookup, setPinLookup] = useState({
+    checking: false,
+    valid: true,
+    cityState: '',
+    error: '',
+  });
+
   useEffect(() => {
     if (!isCartOpen) return;
     try {
@@ -95,7 +115,6 @@ function CartDrawer() {
       const rawList = localStorage.getItem(addrKey);
       let list = rawList ? JSON.parse(rawList) : [];
 
-      // Migrate legacy single address if present
       const legacyAddr = localStorage.getItem('pickle_saved_address');
       if (list.length === 0 && legacyAddr) {
         const parsedLegacy = JSON.parse(legacyAddr);
@@ -138,6 +157,66 @@ function CartDrawer() {
       }
     } catch (e) {}
   }, [isCartOpen]);
+
+  // Auto City/State Lookup via India Post API when 6-digit PIN is entered
+  useEffect(() => {
+    const pin = customer.pincode.trim();
+    if (pin.length !== 6) {
+      setPinLookup({ checking: false, valid: true, cityState: '', error: '' });
+      return;
+    }
+
+    if (!/^[1-9][0-9]{5}$/.test(pin)) {
+      setPinLookup({
+        checking: false,
+        valid: false,
+        cityState: '',
+        error: 'Invalid PIN format (cannot start with 0)',
+      });
+      return;
+    }
+
+    let cancelled = false;
+    setPinLookup((prev) => ({ ...prev, checking: true, error: '' }));
+
+    fetch(`https://api.postalpincode.in/pincode/${pin}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const entry = Array.isArray(data) ? data[0] : null;
+        if (entry?.Status === 'Success' && entry.PostOffice?.length > 0) {
+          const po = entry.PostOffice[0];
+          setPinLookup({
+            checking: false,
+            valid: true,
+            cityState: `${po.District}, ${po.State}`,
+            error: '',
+          });
+        } else {
+          setPinLookup({
+            checking: false,
+            valid: false,
+            cityState: '',
+            error: 'PIN code not found in India Post directory',
+          });
+        }
+      })
+      .catch(() => {
+        // Fallback gracefully if India Post API is unreachable
+        if (!cancelled) {
+          setPinLookup({
+            checking: false,
+            valid: true,
+            cityState: getZoneShippingInfo(pin).zoneName,
+            error: '',
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [customer.pincode]);
 
   useEffect(() => {
     if (items.length > 0 && orderSuccess) {
@@ -186,9 +265,10 @@ function CartDrawer() {
   }, 0);
 
   const itemSavings = itemsOriginalTotal - itemsTotal;
+  const zoneInfo = getZoneShippingInfo(customer.pincode);
   const isFreeDelivery = itemsTotal >= 499 || items.length === 0;
-  const deliveryCharge = isFreeDelivery ? 0 : 30;
-  const deliverySavings = isFreeDelivery && items.length > 0 ? 30 : 0;
+  const deliveryCharge = isFreeDelivery ? 0 : zoneInfo.baseFee;
+  const deliverySavings = isFreeDelivery && items.length > 0 ? zoneInfo.baseFee : 0;
 
   const couponDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const grandTotal = Math.max(0, itemsTotal - couponDiscount + deliveryCharge + handlingCharge);
@@ -224,6 +304,11 @@ function CartDrawer() {
 
   const handleSaveAddress = (e) => {
     e.preventDefault();
+    if (!pinLookup.valid) {
+      alert('Please enter a valid 6-digit Indian PIN code.');
+      return;
+    }
+
     const newEntry = {
       id: `addr_${Date.now()}`,
       label: addressLabel || 'Home',
@@ -266,9 +351,9 @@ function CartDrawer() {
     customer.name.trim() &&
     customer.phone.trim().length >= 10 &&
     customer.address.trim() &&
-    customer.pincode.trim().length === 6;
+    customer.pincode.trim().length === 6 &&
+    pinLookup.valid;
 
-  // ORDER SUBMISSION HANDLER
   const handlePlaceOrder = async () => {
     if (items.length === 0) return;
 
@@ -332,6 +417,7 @@ function CartDrawer() {
         amount: grandTotal,
         orderItems: orderPayload.orderItems,
         couponCode: orderPayload.couponCode,
+        pincode: customer.pincode,
       });
 
       const options = {
@@ -570,7 +656,14 @@ function CartDrawer() {
 
             {/* Bill Details */}
             <div className="bg-[#1e1e1e] p-5 rounded-2xl border border-gray-800 space-y-3">
-              <h3 className="text-lg font-extrabold text-white">Bill details</h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-extrabold text-white">Bill details</h3>
+                {customer.pincode.length === 6 && (
+                  <span className="text-[10px] font-bold bg-gray-800 text-amber-300 px-2.5 py-1 rounded-full">
+                    ETA: {zoneInfo.eta}
+                  </span>
+                )}
+              </div>
 
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between items-center">
@@ -602,12 +695,14 @@ function CartDrawer() {
                 <div className="flex justify-between items-center">
                   <span className="flex items-center gap-1.5 text-gray-300">
                     <Truck size={14} className="text-gray-400" />
-                    <span className="border-b border-dashed border-gray-600">Delivery charge</span>
+                    <span className="border-b border-dashed border-gray-600">
+                      Delivery ({customer.pincode.length === 6 ? zoneInfo.zoneName : 'Zone'})
+                    </span>
                   </span>
                   <div className="flex items-center gap-2 font-bold">
-                    <span className="line-through text-gray-500">₹30</span>
+                    <span className="line-through text-gray-500">₹{zoneInfo.baseFee}</span>
                     <span className="text-blue-400 font-extrabold">
-                      {isFreeDelivery ? 'FREE' : '₹30'}
+                      {isFreeDelivery ? 'FREE' : `₹${deliveryCharge}`}
                     </span>
                   </div>
                 </div>
@@ -723,7 +818,8 @@ function CartDrawer() {
                         Delivering to <span className="text-emerald-400">{customer.name}</span> ({customer.phone})
                       </p>
                       <p className="text-[11px] text-gray-400 truncate">
-                        {customer.address} - {customer.pincode}
+                        {customer.address} - {customer.pincode}{' '}
+                        {pinLookup.cityState && <span className="text-amber-300">({pinLookup.cityState})</span>}
                       </p>
                     </>
                   ) : (
@@ -815,7 +911,7 @@ function CartDrawer() {
           </div>
         )}
 
-        {/* MULTIPLE SAVED ADDRESSES & ADD NEW MODAL */}
+        {/* MULTIPLE SAVED ADDRESSES & LIVE PIN LOOKUP MODAL */}
         {showAddressModal && (
           <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
             <div className="bg-[#1e1e1e] p-6 rounded-3xl max-w-sm w-full space-y-4 border border-gray-800 text-white max-h-[90vh] overflow-y-auto">
@@ -830,7 +926,6 @@ function CartDrawer() {
                 </button>
               </div>
 
-              {/* Saved Address Cards */}
               {savedAddresses.length > 0 && (
                 <div className="space-y-2">
                   <span className="text-[11px] font-bold text-gray-400 uppercase block">
@@ -878,7 +973,6 @@ function CartDrawer() {
                 </div>
               )}
 
-              {/* Add / Edit Address Form */}
               <form onSubmit={handleSaveAddress} className="space-y-3 text-xs pt-2 border-t border-gray-800">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-gray-300 flex items-center gap-1">
@@ -941,17 +1035,30 @@ function CartDrawer() {
                   <input
                     type="text"
                     required
+                    maxLength={6}
                     pattern="[0-9]{6}"
                     placeholder="500001"
                     value={customer.pincode}
-                    onChange={(e) => setCustomer({ ...customer, pincode: e.target.value })}
-                    className="w-full p-2.5 rounded-xl bg-[#2a2a2a] border border-gray-700 text-white"
+                    onChange={(e) => setCustomer({ ...customer, pincode: e.target.value.replace(/\D/g, '') })}
+                    className="w-full p-2.5 rounded-xl bg-[#2a2a2a] border border-gray-700 text-white font-mono"
                   />
+                  {pinLookup.checking && (
+                    <p className="text-[11px] text-amber-400 mt-1">Verifying PIN code...</p>
+                  )}
+                  {!pinLookup.checking && pinLookup.error && (
+                    <p className="text-[11px] text-red-400 font-bold mt-1">{pinLookup.error}</p>
+                  )}
+                  {!pinLookup.checking && pinLookup.valid && pinLookup.cityState && (
+                    <p className="text-[11px] text-emerald-400 font-bold mt-1">
+                      📍 {pinLookup.cityState} • {zoneInfo.zoneName} ({itemsTotal >= 499 ? 'FREE Delivery' : `₹${zoneInfo.baseFee}`})
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs hover:bg-emerald-700"
+                  disabled={!pinLookup.valid || pinLookup.checking}
+                  className="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs hover:bg-emerald-700 disabled:opacity-50"
                 >
                   Save & Use This Address
                 </button>
