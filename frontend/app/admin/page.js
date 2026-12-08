@@ -30,6 +30,7 @@ import {
   Download,
   Upload,
   FileText,
+  Volume2,
 } from 'lucide-react';
 
 const getDefaultBatchDates = () => {
@@ -86,6 +87,8 @@ const processProductImage = async (file) => {
     reader.readAsDataURL(file);
   });
 };
+
+// Web Audio two-tone notification chime for incoming live orders
 const playOrderChime = () => {
   if (typeof window === 'undefined') return;
   try {
@@ -124,6 +127,10 @@ export default function AdminDashboard() {
   const [orderSearch, setOrderSearch] = useState('');
   const [trackingDrafts, setTrackingDrafts] = useState({});
   const [savingTrackingId, setSavingTrackingId] = useState(null);
+
+  // Real-Time Live Order Alert & Sound Chime State
+  const [liveOrderAlert, setLiveOrderAlert] = useState(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   // Add Product State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -198,6 +205,47 @@ export default function AdminDashboard() {
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  // Real-Time Socket.io Listener for New Orders & Status Updates
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    const handleNewOrder = (incomingOrder) => {
+      setOrders((prev) => {
+        if (prev.some((o) => o._id === incomingOrder._id)) return prev;
+        return [incomingOrder, ...prev];
+      });
+      setTrackingDrafts((prev) => ({
+        ...prev,
+        [incomingOrder._id]: {
+          courierPartner: incomingOrder.courierPartner || '',
+          trackingId: incomingOrder.trackingId || '',
+        },
+      }));
+      setLiveOrderAlert(incomingOrder);
+      if (soundEnabled) {
+        playOrderChime();
+      }
+      API.get('/products')
+        .then((res) => setProducts(res.data))
+        .catch(() => {});
+    };
+
+    const handleOrderUpdated = (updatedOrder) => {
+      setOrders((prev) =>
+        prev.map((o) => (o._id === updatedOrder._id ? updatedOrder : o))
+      );
+    };
+
+    socket.on('new-order', handleNewOrder);
+    socket.on('order-updated', handleOrderUpdated);
+
+    return () => {
+      socket.off('new-order', handleNewOrder);
+      socket.off('order-updated', handleOrderUpdated);
+    };
+  }, [soundEnabled]);
 
   const handleLogout = () => {
     localStorage.removeItem('pickle_token');
@@ -461,7 +509,7 @@ export default function AdminDashboard() {
     });
   }, [orders, activeOrderTab, orderSearch]);
 
-  // Free Client-Side CSV Export for Accounting & GST
+  // Client-Side CSV Export for Accounting & GST
   const handleExportCSV = () => {
     if (filteredOrders.length === 0) {
       alert('No orders to export.');
@@ -477,6 +525,7 @@ export default function AdminDashboard() {
       'Phone',
       'Address',
       'Pincode',
+      'Shipping Zone',
       'Items',
       'Items Total (INR)',
       'Discount (INR)',
@@ -497,6 +546,7 @@ export default function AdminDashboard() {
       o.customer?.phone || '',
       o.customer?.address || '',
       o.customer?.pincode || '',
+      o.shippingZone || '',
       (o.orderItems || []).map((i) => `${i.quantity}x ${i.name} (${i.weight})`).join('; '),
       o.itemsPrice || 0,
       o.discountPrice || 0,
@@ -535,7 +585,7 @@ export default function AdminDashboard() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="text-2xl font-black text-gray-900">Admin Control Center</h1>
-              <p className="text-xs text-gray-500">Manage store orders, stock inventory, batch expiry, courier tracking & coupons</p>
+              <p className="text-xs text-gray-500">Manage live orders, stock inventory, batch expiry, courier tracking & coupons</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -567,8 +617,27 @@ export default function AdminDashboard() {
               </div>
 
               <button
+                type="button"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  if (next) playOrderChime();
+                }}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition border ${
+                  soundEnabled
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-gray-100 text-gray-500 border-gray-200'
+                }`}
+                title="Toggle live order sound alert"
+              >
+                <Volume2 size={14} />
+                <span>{soundEnabled ? 'Live Chime ON' : 'Muted'}</span>
+              </button>
+
+              <button
                 onClick={fetchDashboardData}
                 className="p-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition text-xs font-bold"
+                title="Refresh Dashboard"
               >
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               </button>
@@ -683,6 +752,28 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* REAL-TIME INCOMING ORDER BANNER */}
+        {liveOrderAlert && (
+          <div className="bg-emerald-600 text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg animate-pulse">
+            <div className="text-xs">
+              <span className="font-black uppercase tracking-wider block">
+                🔔 New Live Order Received!
+              </span>
+              <span>
+                Order <strong>#{liveOrderAlert._id?.slice(-6).toUpperCase()}</strong> from{' '}
+                <strong>{liveOrderAlert.customer?.name}</strong> ({liveOrderAlert.customer?.pincode}) •{' '}
+                <strong>₹{liveOrderAlert.totalPrice}</strong>
+              </span>
+            </div>
+            <button
+              onClick={() => setLiveOrderAlert(null)}
+              className="bg-white text-emerald-900 text-xs font-black px-3 py-1.5 rounded-xl"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* VIEW 1: ORDERS DASHBOARD */}
         {activeView === 'orders' && (
           <div className="space-y-4">
@@ -781,7 +872,12 @@ export default function AdminDashboard() {
                         </p>
                         <p className="text-xs text-gray-600 flex items-start gap-1.5">
                           <MapPin size={14} className="text-gray-400 mt-0.5 shrink-0" />
-                          <span>{order.customer?.address} - <strong>{order.customer?.pincode}</strong></span>
+                          <span>
+                            {order.customer?.address} - <strong>{order.customer?.pincode}</strong>
+                            {order.shippingZone && (
+                              <span className="block text-[10px] text-gray-400">{order.shippingZone}</span>
+                            )}
+                          </span>
                         </p>
                         {order.gstinNumber && (
                           <p className="text-[11px] font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded inline-block">
