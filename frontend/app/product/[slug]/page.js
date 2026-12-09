@@ -1,4 +1,4 @@
-// frontend/app/product/[slug]/page.js
+// frontend/app/product/[slug]/page.js (or frontend/src/app/product/[slug]/page.js)
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -70,14 +70,12 @@ export default function ProductDetailPage() {
         setSelectedVariant((prev) => prev || res.data.variants[0]);
       }
 
-      // Check wishlist status
       try {
         const saved = localStorage.getItem(getWishlistKey());
         const list = saved ? JSON.parse(saved) : [];
         setIsWishlisted(list.includes(res.data._id));
       } catch (e) {}
 
-      // Pick up to 3 other varieties for "You May Also Like"
       const others = (allRes.data || [])
         .filter((p) => p._id !== res.data._id)
         .slice(0, 3);
