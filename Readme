@@ -1,0 +1,95 @@
+# 🌶️ Chicken Pickle Store — Full-Stack D2C E-Commerce Platform
+
+A production-ready Direct-to-Consumer (D2C) e-commerce web application built for selling authentic, preservative-free homestyle chicken pickles across India. Engineered with the MERN + Next.js stack, the platform includes real-time order alerts, Razorpay online payments, FSSAI batch/expiry traceability, printable GST tax invoices, zone-based PIN shipping, and a complete Owner Admin Control Center.
+
+---
+
+## ✨ Key Features
+
+### 🛒 Customer Storefront & Shopping Experience
+* **Smart Catalog & Filtering:** Browse varieties (*Boneless, Gongura, Garlic, Bone-In*) with instant search, spice-level filters (`Mild`, `Medium`, `Spicy`, `Extra Fiery`), price sorting, and a personal **Wishlist**.
+* **Dynamic Jar Sizes & Live Stock:** Select between **250g, 500g, and 1kg** variants with automatic discount percentage badges, low-stock warnings (*"Only X jars left!"*), and out-of-stock protection.
+* **Product Detail & Recommendations:** Detailed view with verified-purchase star ratings, customer reviews, shareable links, and *"You May Also Like"* recommendations.
+* **Slide-Over Cart Drawer:** Persistent cart synced per user, promo coupon engine (flat ₹ or % off), GSTIN input for B2B tax credit, delivery instructions, and **Multiple Saved Addresses** (`Home`, `Office`, `Other`).
+* **Auto PIN-Code Lookup & Zone Shipping:** Real-time Indian PIN verification via India Post (`api.postalpincode.in`) with automatic city/state detection, zone-wise shipping fees, and **Free Delivery on orders ₹499+**.
+
+### 🛡️ Indian Food Safety (FSSAI) & Legal Compliance
+* **Mandatory Food Labelling:** Non-Veg indicator, FSSAI registration number, full ingredients list, nutritional facts per 100g, allergen advice, and storage instructions.
+* **Batch & Expiry Traceability:** Each product tracks its active **Batch Code**, **Manufacturing Date (MFG)**, and **Best Before / Expiry Date**.
+* **E-Commerce Compliance Pages:** Dedicated `/policies` (Shipping, Cancellation & Refunds, Privacy Policy under DPDP Act 2023, Terms & Conditions, and Grievance Officer details) and `/support` (FAQ accordion + instant WhatsApp ticket form).
+
+### 💳 Payments, Real-Time Tracking & Invoices
+* **Razorpay & COD Checkout:** Supports UPI (GPay, PhonePe, Paytm), Debit/Credit Cards, NetBanking with server-side amount calculation and `HMAC SHA256` signature verification, alongside **Cash on Delivery (COD)**.
+* **Real-Time Order Sync (`Socket.io`):** Live order status updates (`Preparing Batch` → `Packed` → `Out for Delivery` → `Delivered`) with timestamps and direct courier tracking links (DTDC, India Post, Delhivery, BlueDart) on `/track`.
+* **Printable / PDF GST Tax Invoice:** Itemised A4 invoice (`/invoice/[id]`) with HSN code (`1602`), GST breakup, customer GSTIN, and one-click **Print / Save as PDF**.
+* **Customer Account & Self-Service:** Secure registration/login (`bcrypt` + `JWT`), email OTP **Forgot Password** reset, order history (`/orders`), one-click **Reorder**, and self-cancellation (with automatic stock restoration) prior to packing.
+* **Email & WhatsApp Alerts:** Automated SMTP order confirmation & status emails via Nodemailer, plus one-click WhatsApp order sharing and floating customer support chat.
+
+### 📊 Owner Admin Control Center (`/admin`)
+* **Protected Owner Access:** Role-based access control (`requireAdmin`) with secret owner registration code (`ADMIN_SECRET`).
+* **Real-Time Live Order Chime:** Instant Web Audio notification chime and live banner popup whenever a new customer places an order.
+* **KPI Dashboard & CSV Export:** Live metrics for **Gross Revenue**, **Pending Dispatch**, **Delivered Orders**, and **Low Stock Alerts**, plus one-click **CSV Export** for GST accounting.
+* **Order & Payment Fulfillment:** Filter/search orders, update delivery statuses, assign courier partners & AWB tracking numbers, and manage payment collection (`PENDING`, `PAID`, `REFUNDED`).
+* **Catalog, Batch & Coupon Management:** Add/edit products with direct photo upload (Cloudinary or automatic client-side JPEG compression), manage 250g/500g/1kg stock counts, update batch/expiry dates, and create/delete promo coupons.
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | Next.js (App Router), React, Tailwind CSS, Axios, Lucide Icons, `socket.io-client` |
+| **Backend** | Node.js, Express.js, Mongoose, `socket.io`, JSON Web Tokens (`JWT`), `bcryptjs`, Nodemailer |
+| **Database** | MongoDB / MongoDB Atlas |
+| **Integrations** | Razorpay Payment Gateway, Cloudinary Image CDN, India Post PIN API, WhatsApp Deep Links |
+| **Deployment** | Vercel (Frontend), Render (Backend Web Service), MongoDB Atlas (Cloud DB) |
+
+---
+
+## 📁 Project Structure
+
+```text
+chicken-pickle-store/
+├── backend/
+│   ├── models/
+│   │   ├── Coupon.js          # Promo code rules & min order values
+│   │   ├── Order.js           # Orders, zone shipping, payment status & status history
+│   │   ├── Product.js         # Variants (250g/500g/1kg), stock, FSSAI & batch dates
+│   │   ├── Review.js          # Star ratings & verified purchase reviews
+│   │   └── User.js            # Customer/Admin accounts & password reset OTPs
+│   ├── routes/
+│   │   ├── authRoutes.js      # Register, Login, Profile, Forgot/Reset Password
+│   │   ├── couponRoutes.js    # Coupon validation & Admin CRUD
+│   │   ├── orderRoutes.js     # Order placement, atomic stock deduction, tracking & invoices
+│   │   ├── paymentRoutes.js   # Razorpay order creation & HMAC signature verification
+│   │   ├── productRoutes.js   # Product catalog, batch tracking & Admin CRUD
+│   │   └── reviewRoutes.js    # Verified purchase review submission & moderation
+│   ├── utils/
+│   │   └── mailer.js          # Nodemailer SMTP email helper with console fallback
+│   ├── server.js              # Express + HTTP + Socket.io server & health check
+│   └── package.json
+│
+└── frontend/
+    ├── app/
+    │   ├── admin/
+    │   │   ├── login/page.js  # Owner portal login & registration
+    │   │   └── page.js        # Admin Control Center (Orders, Products, Coupons, CSV)
+    │   ├── invoice/[id]/page.js # Printable / PDF GST Tax Invoice
+    │   ├── login/page.js      # Customer Sign In, Register & Forgot Password
+    │   ├── orders/page.js     # Customer order history, cancel & reorder
+    │   ├── policies/page.js   # Shipping, Refund, Privacy, Terms & FSSAI disclosures
+    │   ├── product/[slug]/page.js # Product details, batch dates, reviews & recommendations
+    │   ├── support/page.js    # FAQs & WhatsApp support ticket form
+    │   ├── track/page.js      # Real-time order tracking & courier links
+    │   ├── layout.js          # Root layout with CartProvider, Footer & WhatsAppButton
+    │   └── page.js            # Storefront homepage
+    ├── components/
+    │   ├── CartDrawer.js      # Slide-over cart, coupons, saved addresses & Razorpay/COD
+    │   ├── Footer.js          # Storefront footer with legal & FSSAI links
+    │   └── WhatsAppButton.js  # Floating WhatsApp customer chat button
+    ├── context/
+    │   └── CartContext.js     # Per-user persistent shopping cart state
+    ├── lib/
+    │   ├── api.js             # Axios instance with role-aware JWT interceptor
+    │   └── socket.js          # Singleton Socket.io client
+    └── package.json
