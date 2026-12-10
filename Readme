@@ -1,5 +1,7 @@
 # 🌶️ Chicken Pickle Store — Full-Stack D2C E-Commerce Platform
+A production-ready Direct-to-Consumer (D2C) e-commerce web application built for selling authentic, preservative-free homestyle chicken pickles across India. Engineered with the MERN + Next.js stack, the platform includes real-time order alerts, Razorpay online payments, FSSAI batch/expiry traceability, printable GST tax invoices, zone-based PIN shipping, and a complete Owner Admin Control Center.
 
+---
 
 
 ## ✨ Key Features
