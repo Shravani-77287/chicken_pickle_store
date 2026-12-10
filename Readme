@@ -37,6 +37,15 @@ A production-ready Direct-to-Consumer (D2C) e-commerce web application built for
 ## 🛠️ Tech Stack
 
 
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | Next.js (App Router), React, Tailwind CSS, Axios, Lucide Icons, `socket.io-client` |
+| **Backend** | Node.js, Express.js, Mongoose, `socket.io`, JSON Web Tokens (`JWT`), `bcryptjs`, Nodemailer |
+| **Database** | MongoDB / MongoDB Atlas |
+| **Integrations** | Razorpay Payment Gateway, Cloudinary Image CDN, India Post PIN API, WhatsApp Deep Links |
+| **Deployment** | Vercel (Frontend), Render (Backend Web Service), MongoDB Atlas (Cloud DB) |
+
+
 ---
 
 ## 📁 Project Structure
