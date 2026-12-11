@@ -227,7 +227,7 @@ npm run dev
 
 ## 👩‍💻 Developer & Contact
 
-**Vishwanadhula Shravani** — *Full-Stack MERN & Next.js Developer*
+**Vishwanadhula Shravani** — *Full-Stack MERN Developer*
 
 | Platform | Link / Handle |
 | :--- | :--- |
