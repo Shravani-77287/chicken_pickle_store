@@ -24,7 +24,36 @@ const requireAdmin = (req, res, next) => {
   }
 };
 
-// GET /api/products - List all products
+const normalizeHighlights = (input) => {
+  if (Array.isArray(input)) {
+    return input.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof input === 'string') {
+    return input
+      .split('\n')
+      .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const normalizeVariants = (variants) => {
+  if (!Array.isArray(variants)) return [];
+  return variants
+    .filter((v) => v && v.weight && Number(v.price) > 0)
+    .map((v) => {
+      const offer = Number(v.price);
+      const mrp = Number(v.originalPrice) >= offer ? Number(v.originalPrice) : offer;
+      return {
+        weight: String(v.weight).trim(),
+        originalPrice: mrp,
+        price: offer,
+        stock: v.stock !== undefined ? Math.max(0, Number(v.stock)) : 25,
+      };
+    });
+};
+
+// GET /api/products - Fetch all pickle varieties
 router.get('/', async (req, res) => {
   try {
     const products = await Product.find().sort({ createdAt: -1 });
@@ -34,7 +63,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/products/:slug - Single product by slug or ObjectId
+// GET /api/products/:slug - Fetch single pickle by slug or ObjectId
 router.get('/:slug', async (req, res) => {
   try {
     const { slug } = req.params;
@@ -44,7 +73,7 @@ router.get('/:slug', async (req, res) => {
 
     const product = await Product.findOne(query);
     if (!product) {
-      return res.status(404).json({ message: 'Pickle variety not found' });
+      return res.status(404).json({ message: 'Pickle product not found' });
     }
     res.json(product);
   } catch (error) {
@@ -52,117 +81,160 @@ router.get('/:slug', async (req, res) => {
   }
 });
 
-// POST /api/products - Admin: Add new product with batch & stock
+// POST /api/products - Admin: Create new pickle listing with custom offers & tiers
 router.post('/', requireAdmin, async (req, res) => {
   try {
     const {
       name,
       slug,
+      category,
+      sku,
+      stockStatus,
       description,
+      keyHighlights,
       image,
       images,
       spiceLevel,
-      variants,
+      shelfLife,
+      storageInstructions,
+      promotionalBanner,
+      deliveryNote,
+      ingredients,
       batchCode,
       mfgDate,
       expiryDate,
-      ingredients,
-      allergens,
-      shelfLife,
-      storageInstructions,
-      fssaiNumber,
-      nutritionalInfo,
+      variants,
     } = req.body;
 
-    const imageList = images?.length ? images : image ? [image] : [];
-    if (!name || !description || imageList.length === 0) {
-      return res.status(400).json({ message: 'Name, description, and image are required' });
+    if (!name || !description) {
+      return res.status(400).json({ message: 'Product Title and Description are required' });
+    }
+
+    const parsedVariants = normalizeVariants(variants);
+    if (parsedVariants.length === 0) {
+      return res.status(400).json({ message: 'Add at least one pack size with valid pricing' });
+    }
+
+    const imageList =
+      Array.isArray(images) && images.length > 0
+        ? images.filter(Boolean)
+        : image
+        ? [image.trim()]
+        : [];
+
+    if (imageList.length === 0) {
+      return res.status(400).json({ message: 'Please provide a product image' });
     }
 
     const finalSlug =
-      slug ||
-      `${name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-')}-${Date.now()}`;
-
-    const formattedVariants = (variants || []).map((v) => ({
-      weight: v.weight,
-      originalPrice: Number(v.originalPrice) || Number(v.price) + 50,
-      price: Number(v.price),
-      stock: v.stock !== undefined ? Number(v.stock) : 25,
-    }));
+      (slug && slug.trim()) ||
+      `${name
+        .toLowerCase()
+        .trim()
+        .replace(/[^\w\s-]/g, '')
+        .replace(/[\s_-]+/g, '-')}-${Date.now()}`;
 
     const product = await Product.create({
       name: name.trim(),
       slug: finalSlug,
+      category: category?.trim() || 'Non-Veg Pickles > Chicken Pickles',
+      sku: sku?.trim() || '',
+      stockStatus: stockStatus?.trim() || 'In Stock (Fresh Batch Ready)',
       description: description.trim(),
+      keyHighlights: normalizeHighlights(keyHighlights),
       images: imageList,
-      spiceLevel: spiceLevel || 'Medium',
-      variants: formattedVariants,
-      ...(batchCode && { batchCode: batchCode.trim().toUpperCase() }),
-      ...(mfgDate && { mfgDate }),
-      ...(expiryDate && { expiryDate }),
-      ...(ingredients && { ingredients }),
-      ...(allergens && { allergens }),
-      ...(shelfLife && { shelfLife }),
-      ...(storageInstructions && { storageInstructions }),
-      ...(fssaiNumber && { fssaiNumber }),
-      ...(nutritionalInfo && { nutritionalInfo }),
+      spiceLevel: spiceLevel?.trim() || 'Medium-Spicy',
+      shelfLife: shelfLife?.trim() || '90 Days (3 Months) without artificial preservatives',
+      storageInstructions:
+        storageInstructions?.trim() ||
+        'Keep oil layer submerged over the pieces; use a clean, dry spoon every time; store in a cool, dry place or refrigerate for longer freshness.',
+      promotionalBanner: promotionalBanner?.trim() || '',
+      deliveryNote:
+        deliveryNote?.trim() ||
+        'Dispatch within 1–2 business days; standard delivery in 2–5 business days (same/next-day local delivery option in Hyderabad).',
+      ...(ingredients && { ingredients: ingredients.trim() }),
+      batchCode: batchCode?.trim() || 'BATCH-2026-A',
+      mfgDate: mfgDate || '',
+      expiryDate: expiryDate || '',
+      variants: parsedVariants,
     });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock-updated');
 
     res.status(201).json(product);
   } catch (error) {
+    console.error('Create Product Error:', error);
     res.status(500).json({ message: error.message || 'Failed to add product' });
   }
 });
 
-// PUT /api/products/:id - Admin: Edit product details, batch dates, prices & stock
+// PUT /api/products/:id - Admin: Update product listing, pricing, offers & stock
 router.put('/:id', requireAdmin, async (req, res) => {
   try {
-    const {
-      name,
-      description,
-      image,
-      images,
-      spiceLevel,
-      variants,
-      batchCode,
-      mfgDate,
-      expiryDate,
-      ingredients,
-      shelfLife,
-      fssaiNumber,
-    } = req.body;
-
-    const product = await Product.findById(req.params.id);
-    if (!product) {
+    const existing = await Product.findById(req.params.id);
+    if (!existing) {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    if (name) product.name = name.trim();
-    if (description) product.description = description.trim();
-    if (spiceLevel) product.spiceLevel = spiceLevel;
-    if (images?.length) product.images = images;
-    else if (image) product.images = [image];
+    const {
+      name,
+      category,
+      sku,
+      stockStatus,
+      description,
+      keyHighlights,
+      image,
+      images,
+      spiceLevel,
+      shelfLife,
+      storageInstructions,
+      promotionalBanner,
+      deliveryNote,
+      ingredients,
+      batchCode,
+      mfgDate,
+      expiryDate,
+      variants,
+    } = req.body;
 
-    if (batchCode !== undefined) product.batchCode = batchCode.trim().toUpperCase();
-    if (mfgDate !== undefined) product.mfgDate = mfgDate;
-    if (expiryDate !== undefined) product.expiryDate = expiryDate;
+    if (name !== undefined) existing.name = name.trim();
+    if (category !== undefined) existing.category = category.trim();
+    if (sku !== undefined) existing.sku = sku.trim();
+    if (stockStatus !== undefined) existing.stockStatus = stockStatus.trim();
+    if (description !== undefined) existing.description = description.trim();
+    if (keyHighlights !== undefined) existing.keyHighlights = normalizeHighlights(keyHighlights);
+    if (spiceLevel !== undefined) existing.spiceLevel = spiceLevel.trim();
+    if (shelfLife !== undefined) existing.shelfLife = shelfLife.trim();
+    if (storageInstructions !== undefined) existing.storageInstructions = storageInstructions.trim();
+    if (promotionalBanner !== undefined) existing.promotionalBanner = promotionalBanner.trim();
+    if (deliveryNote !== undefined) existing.deliveryNote = deliveryNote.trim();
+    if (ingredients !== undefined) existing.ingredients = ingredients.trim();
+    if (batchCode !== undefined) existing.batchCode = batchCode.trim();
+    if (mfgDate !== undefined) existing.mfgDate = mfgDate;
+    if (expiryDate !== undefined) existing.expiryDate = expiryDate;
 
-    if (Array.isArray(variants) && variants.length > 0) {
-      product.variants = variants.map((v) => ({
-        weight: v.weight,
-        originalPrice: Number(v.originalPrice) || Number(v.price) + 50,
-        price: Number(v.price),
-        stock: v.stock !== undefined ? Math.max(0, Number(v.stock)) : 25,
-      }));
+    if (Array.isArray(images) && images.length > 0) {
+      existing.images = images.filter(Boolean);
+    } else if (image) {
+      existing.images = [image.trim()];
     }
 
-    if (ingredients) product.ingredients = ingredients;
-    if (shelfLife) product.shelfLife = shelfLife;
-    if (fssaiNumber) product.fssaiNumber = fssaiNumber;
+    if (variants !== undefined) {
+      const parsedVariants = normalizeVariants(variants);
+      if (parsedVariants.length > 0) {
+        existing.variants = parsedVariants;
+      }
+    }
 
-    const updated = await product.save();
+    const updated = await existing.save();
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock-updated');
+
     res.json(updated);
   } catch (error) {
+    console.error('Update Product Error:', error);
     res.status(500).json({ message: error.message || 'Failed to update product' });
   }
 });
@@ -171,7 +243,13 @@ router.put('/:id', requireAdmin, async (req, res) => {
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     const deleted = await Product.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ message: 'Product not found' });
+    if (!deleted) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock-updated');
+
     res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Failed to delete product' });
