@@ -93,3 +93,40 @@ chicken-pickle-store/
     │   ├── api.js                 # Axios instance with role-aware JWT interceptor
     │   └── socket.js              # Singleton Socket.io client
     └── package.json
+
+---
+🚀 Installation & Local Setup
+Prerequisites
+Node.js (v18.0 or higher) & npm
+
+MongoDB (Local Community Server or a free MongoDB Atlas cluster)
+
+1. Clone the Repository
+Bash
+git clone [https://github.com/Shravani-77287/chicken_pickle_store.git](https://github.com/Shravani-77287/chicken_pickle_store.git)
+cd chicken_pickle_store
+2. Backend Setup
+Bash
+cd backend
+npm install
+Create a .env file inside the backend/ folder:
+
+Code snippet
+PORT=5000
+NODE_ENV=development
+MONGO_URI=mongodb://127.0.0.1:27017/chicken_pickle_store
+JWT_SECRET=your_super_secret_jwt_key
+ADMIN_SECRET=your_owner_registration_secret
+FRONTEND_URL=http://localhost:3000
+
+# Optional: Razorpay Keys (falls back to mock checkout if omitted)
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=your_razorpay_secret
+
+# Optional: Nodemailer SMTP for Order & OTP Emails
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_email@gmail.com
+SMTP_PASS=your_16_char_app_password
+
+---
