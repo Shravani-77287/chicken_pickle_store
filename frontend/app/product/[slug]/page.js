@@ -1,4 +1,4 @@
-// frontend/app/product/[slug]/page.js (or frontend/src/app/product/[slug]/page.js)
+// frontend/app/product/[slug]/page.js
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   MessageSquare,
   Heart,
+  Sparkles,
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
@@ -161,9 +162,11 @@ export default function ProductDetailPage() {
   }
 
   const offerPrice = selectedVariant?.price || 0;
-  const originalPrice = selectedVariant?.originalPrice || offerPrice + 50;
+  const originalPrice = selectedVariant?.originalPrice || offerPrice;
   const discountPercent =
-    offerPrice > 0 ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100) : 0;
+    offerPrice > 0 && originalPrice > offerPrice
+      ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100)
+      : 0;
 
   return (
     <main className="min-h-screen bg-amber-50 text-gray-900 pb-16">
@@ -190,7 +193,15 @@ export default function ProductDetailPage() {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 pt-8 space-y-8">
+      <div className="max-w-5xl mx-auto px-4 pt-8 space-y-6">
+        {/* Promotional Offer Banner (Configured by Owner) */}
+        {product.promotionalBanner && (
+          <div className="bg-gradient-to-r from-red-800 to-red-700 text-amber-100 px-5 py-3 rounded-2xl shadow-sm flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <Sparkles size={16} className="text-amber-300 shrink-0" />
+            <span>{product.promotionalBanner}</span>
+          </div>
+        )}
+
         {/* Main Product Section */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Image Column */}
@@ -201,17 +212,24 @@ export default function ProductDetailPage() {
               className="w-full h-full object-cover"
             />
             <span className="absolute top-3 left-3 bg-red-800 text-white text-xs px-3 py-1 rounded-lg font-bold flex items-center gap-1">
-              <Flame size={13} /> {product.spiceLevel || 'Medium'} Spice
+              <Flame size={13} /> {product.spiceLevel || 'Medium-Spicy'}
             </span>
-            <span className="absolute top-3 right-3 bg-green-600 text-white text-xs px-3 py-1 rounded-lg font-black">
-              {discountPercent}% OFF
-            </span>
+            {discountPercent > 0 && (
+              <span className="absolute top-3 right-3 bg-green-600 text-white text-xs px-3 py-1 rounded-lg font-black">
+                {discountPercent}% OFF
+              </span>
+            )}
+            {product.sku && (
+              <span className="absolute bottom-3 left-3 bg-black/75 text-white text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg">
+                SKU: {product.sku}
+              </span>
+            )}
           </div>
 
           {/* Info & Variant Selection Column */}
           <div className="flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
                     title="Non-Vegetarian Product"
@@ -219,8 +237,8 @@ export default function ProductDetailPage() {
                   >
                     <span className="w-2.5 h-2.5 rounded-full bg-red-700 block" />
                   </span>
-                  <span className="text-[11px] font-bold text-red-800 uppercase tracking-wider">
-                    100% Homestyle Non-Veg
+                  <span className="text-[11px] font-bold text-gray-500">
+                    {product.category || 'Non-Veg Pickles > Chicken Pickles'}
                   </span>
                 </div>
 
@@ -249,10 +267,15 @@ export default function ProductDetailPage() {
 
               <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{product.name}</h1>
 
-              <div className="flex items-center gap-1.5 text-amber-500 text-xs font-bold">
-                <Star size={15} fill="currentColor" />
-                <span>
-                  {product.rating || 4.8} ({reviews.length > 0 ? reviews.length : product.numReviews || 12} ratings)
+              <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+                <span className="flex items-center gap-1 text-amber-500">
+                  <Star size={15} fill="currentColor" />
+                  <span className="text-gray-800">
+                    {product.rating || 4.8} ({reviews.length > 0 ? reviews.length : product.numReviews || 12} ratings)
+                  </span>
+                </span>
+                <span className="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  {product.stockStatus || 'In Stock (Fresh Batch Ready)'}
                 </span>
               </div>
 
@@ -260,29 +283,59 @@ export default function ProductDetailPage() {
                 {product.description}
               </p>
 
+              {/* Key Highlights */}
+              {Array.isArray(product.keyHighlights) && product.keyHighlights.length > 0 && (
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-1.5">
+                  <span className="text-[11px] font-black text-red-900 uppercase tracking-wider block">
+                    Key Highlights
+                  </span>
+                  <ul className="space-y-1">
+                    {product.keyHighlights.map((highlight, index) => (
+                      <li key={index} className="text-xs text-gray-800 flex items-start gap-2 font-medium">
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{highlight}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Weight Variant Selector */}
-              <div className="pt-2">
+              <div className="pt-1">
                 <span className="text-xs font-bold text-gray-700 block mb-2">
-                  Select Net Weight:
+                  Select Pack Size:
                 </span>
                 <div className="flex flex-wrap gap-2.5">
                   {product.variants?.map((variant) => {
-                    const isSelected = selectedVariant?.weight === variant.weight;
+                    const isSelected = currentVariant?.weight === variant.weight;
+                    const vDisc =
+                      variant.originalPrice > variant.price
+                        ? Math.round(((variant.originalPrice - variant.price) / variant.originalPrice) * 100)
+                        : 0;
                     return (
                       <button
                         key={variant.weight}
                         onClick={() => setSelectedVariant(variant)}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 border ${
+                        className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 border ${
                           isSelected
                             ? 'bg-red-800 text-white border-red-800 shadow-sm'
                             : 'bg-gray-50 text-gray-800 border-gray-200 hover:bg-gray-100'
                         }`}
                       >
                         {isSelected && <Check size={14} />}
-                        <span>{variant.weight} Jar</span>
+                        <span>{variant.weight}</span>
                         <span className={isSelected ? 'text-amber-200' : 'text-red-800'}>
                           • ₹{variant.price}
                         </span>
+                        {vDisc > 0 && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
+                              isSelected ? 'bg-white text-red-800' : 'bg-green-100 text-green-800'
+                            }`}
+                          >
+                            {vDisc}% OFF
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -299,9 +352,16 @@ export default function ProductDetailPage() {
                   </span>
                   <div className="flex items-baseline gap-2.5">
                     <span className="text-3xl font-black text-red-800">₹{offerPrice}</span>
-                    <span className="text-sm text-gray-400 line-through font-bold">
-                      ₹{originalPrice}
-                    </span>
+                    {originalPrice > offerPrice && (
+                      <span className="text-sm text-gray-400 line-through font-bold">
+                        ₹{originalPrice}
+                      </span>
+                    )}
+                    {discountPercent > 0 && (
+                      <span className="text-xs font-black text-green-700 bg-green-100 px-2 py-0.5 rounded-md">
+                        Save ₹{originalPrice - offerPrice} ({discountPercent}% OFF)
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -314,7 +374,7 @@ export default function ProductDetailPage() {
                 >
                   {selectedVariant?.stock !== undefined && selectedVariant.stock <= 0
                     ? 'Out of Stock'
-                    : 'Fresh Batch Available'}
+                    : `${selectedVariant?.stock ?? 25} units left`}
                 </span>
               </div>
 
@@ -331,13 +391,16 @@ export default function ProductDetailPage() {
                   className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3.5 rounded-2xl text-sm transition flex items-center justify-center gap-2 shadow-md"
                 >
                   <ShoppingBag size={18} />
-                  <span>Add {selectedVariant?.weight} Jar to Cart — ₹{offerPrice}</span>
+                  <span>Add {selectedVariant?.weight} to Cart — ₹{offerPrice}</span>
                 </button>
               )}
 
-              <div className="flex items-center gap-2 text-[11px] text-gray-500 font-medium">
-                <Truck size={14} className="text-emerald-600 shrink-0" />
-                <span>Free delivery on orders ₹499+ | Dispatched within 24 hours</span>
+              <div className="flex items-start gap-2 text-[11px] text-gray-600 font-medium bg-gray-50 p-3 rounded-xl border border-gray-200">
+                <Truck size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  {product.deliveryNote ||
+                    'Dispatch within 1–2 business days; standard delivery in 2–5 business days.'}
+                </span>
               </div>
             </div>
           </div>
@@ -345,11 +408,15 @@ export default function ProductDetailPage() {
 
         {/* Food Quality, Ingredients & FSSAI Labelling Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl p-5 border border-amber-200 space-y-2">
+          <div className="bg-white rounded-2xl p-5 border border-amber-200 space-y-2.5">
             <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
-              <Info size={16} className="text-red-800" /> Ingredients & Nutrition
+              <Info size={16} className="text-red-800" /> Ingredients & Storage Care
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed">{product.ingredients}</p>
+            <div className="pt-2 border-t border-gray-100 space-y-1">
+              <span className="text-[11px] font-bold text-gray-800 block">Storage & Care:</span>
+              <p className="text-xs text-gray-600 leading-relaxed">{product.storageInstructions}</p>
+            </div>
             <p className="text-[11px] text-gray-500 pt-2 border-t border-gray-100 font-medium">
               {product.nutritionalInfo}
             </p>
@@ -361,7 +428,6 @@ export default function ProductDetailPage() {
                 <Clock size={16} className="text-red-800" /> Batch Freshness & Shelf Life
               </h3>
 
-              {/* FSSAI Batch, MFG & Expiry Pill Row */}
               <div className="grid grid-cols-3 gap-2 py-2">
                 <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2">
                   <span className="text-[10px] font-bold text-gray-500 uppercase block">Batch No.</span>
@@ -390,13 +456,12 @@ export default function ProductDetailPage() {
                           month: 'short',
                           year: 'numeric',
                         })
-                      : '4 Months'}
+                      : '90 Days'}
                   </span>
                 </div>
               </div>
 
-              <p className="text-xs font-bold text-gray-800">{product.shelfLife}</p>
-              <p className="text-xs text-gray-600">{product.storageInstructions}</p>
+              <p className="text-xs font-bold text-gray-800">Shelf Life: {product.shelfLife}</p>
             </div>
 
             <div className="pt-2 border-t border-gray-100 space-y-1">
@@ -559,7 +624,7 @@ export default function ProductDetailPage() {
                           className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                         />
                         <span className="absolute top-2.5 left-2.5 bg-red-800 text-white text-[10px] px-2 py-0.5 rounded font-bold">
-                          🌶️ {item.spiceLevel || 'Medium'}
+                          🌶️ {item.spiceLevel || 'Medium-Spicy'}
                         </span>
                       </div>
                       <div className="p-4 space-y-1">
@@ -572,7 +637,7 @@ export default function ProductDetailPage() {
 
                     <div className="px-4 pb-4 flex items-center justify-between text-xs pt-2 border-t border-gray-100">
                       <span className="font-black text-red-800">
-                        From ₹{baseVariant?.price || 299}{' '}
+                        From ₹{baseVariant?.price || 399}{' '}
                         <span className="text-[10px] text-gray-400 font-normal">
                           ({baseVariant?.weight || '250g'})
                         </span>

@@ -31,23 +31,38 @@ import {
   Upload,
   FileText,
   Volume2,
+  Sparkles,
 } from 'lucide-react';
 
 const getDefaultBatchDates = () => {
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const expObj = new Date(now);
-  expObj.setMonth(expObj.getMonth() + 4);
+  expObj.setMonth(expObj.getMonth() + 3);
   const expiry = expObj.toISOString().slice(0, 10);
   const batch = `BATCH-${today.slice(0, 7).replace('-', '')}-A`;
   return { today, expiry, batch };
 };
 
 const DEFAULT_VARIANTS = [
-  { weight: '250g', originalPrice: 350, price: 299, stock: 25 },
-  { weight: '500g', originalPrice: 650, price: 549, stock: 20 },
-  { weight: '1kg', originalPrice: 1250, price: 1049, stock: 15 },
+  { weight: '250g (Trial Pack)', originalPrice: 499, price: 399, stock: 40 },
+  { weight: '500g (Family Pack)', originalPrice: 899, price: 699, stock: 50 },
+  { weight: '1kg (Value Pack)', originalPrice: 1699, price: 1349, stock: 25 },
 ];
+
+const DEFAULT_HIGHLIGHTS_TEXT = [
+  '100% skinless boneless chicken cuts',
+  'Groundnut oil base with traditional spice masala',
+  'No artificial colors or preservatives',
+  'Packed in leak-proof food-grade pouches/jars',
+].join('\n');
+
+const calcDiscountPercent = (mrp, offer) => {
+  const m = Number(mrp) || 0;
+  const o = Number(offer) || 0;
+  if (m <= 0 || o <= 0 || o >= m) return 0;
+  return Math.round(((m - o) / m) * 100);
+};
 
 // Uploads to Cloudinary if env vars exist, otherwise compresses locally to JPEG data URL
 const processProductImage = async (file) => {
@@ -132,13 +147,27 @@ export default function AdminDashboard() {
   const [liveOrderAlert, setLiveOrderAlert] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // Add Product State
+  // Add Product State (Full Owner Listing Fields)
   const [showAddModal, setShowAddModal] = useState(false);
   const [newProductName, setNewProductName] = useState('');
+  const [newProductCategory, setNewProductCategory] = useState('Non-Veg Pickles > Chicken Pickles');
+  const [newProductSku, setNewProductSku] = useState('NVP-CHK-BNL-001');
+  const [newStockStatus, setNewStockStatus] = useState('In Stock (Fresh Batch Ready)');
+  const [newProductSpice, setNewProductSpice] = useState('Medium-Spicy (Customizable on request)');
+  const [newShelfLife, setNewShelfLife] = useState('90 Days (3 Months) without artificial preservatives');
   const [newProductDesc, setNewProductDesc] = useState('');
+  const [newHighlightsText, setNewHighlightsText] = useState(DEFAULT_HIGHLIGHTS_TEXT);
+  const [newStorageCare, setNewStorageCare] = useState(
+    'Keep oil layer submerged over the pieces; use a clean, dry spoon every time; store in a cool, dry place or refrigerate for longer freshness.'
+  );
+  const [newPromoBanner, setNewPromoBanner] = useState(
+    'Festive Batch Offer: Flat 20%+ OFF on all pack sizes + Free Delivery on orders above ₹999.'
+  );
+  const [newDeliveryNote, setNewDeliveryNote] = useState(
+    'Dispatch within 1–2 business days; standard delivery in 2–5 business days (same/next-day local delivery option if serving Hyderabad/nearby areas).'
+  );
   const [newProductImage, setNewProductImage] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [newProductSpice, setNewProductSpice] = useState('Medium');
   const [newBatchCode, setNewBatchCode] = useState(defaults.batch);
   const [newMfgDate, setNewMfgDate] = useState(defaults.today);
   const [newExpiryDate, setNewExpiryDate] = useState(defaults.expiry);
@@ -325,6 +354,33 @@ export default function AdminDashboard() {
     );
   };
 
+  const fillSampleAndhraListing = () => {
+    setNewProductName('Authentic Andhra Boneless Chicken Pickle (Homemade Kodi Pachadi)');
+    setNewProductCategory('Non-Veg Pickles > Chicken Pickles');
+    setNewProductSku('NVP-CHK-BNL-001');
+    setNewStockStatus('In Stock (Fresh Batch Ready)');
+    setNewProductSpice('Medium-Spicy (Customizable on request)');
+    setNewShelfLife('90 Days (3 Months) without artificial preservatives');
+    setNewProductDesc(
+      'Slow-cooked in small homemade batches using tender, skinless boneless chicken pieces, cold-pressed groundnut oil, sun-dried red chilli powder, fresh ginger-garlic paste, aromatic roasted spices, and tangy lemon juice. Every bite is rich, fiery, and packed with traditional Andhra flavor—perfect paired with hot steamed rice and ghee, chapati, dosa, or paratha. Prepared hygienically with zero added artificial colors or synthetic preservatives.'
+    );
+    setNewHighlightsText(DEFAULT_HIGHLIGHTS_TEXT);
+    setNewStorageCare(
+      'Keep oil layer submerged over the pieces; use a clean, dry spoon every time; store in a cool, dry place or refrigerate for longer freshness.'
+    );
+    setNewPromoBanner(
+      'Festive Batch Offer: Flat 20%+ OFF on all pack sizes + Free Delivery on orders above ₹999.'
+    );
+    setNewDeliveryNote(
+      'Dispatch within 1–2 business days; standard delivery in 2–5 business days (same/next-day local delivery option if serving Hyderabad/nearby areas).'
+    );
+    setNewVariants([
+      { weight: '250g (Trial Pack)', originalPrice: 499, price: 399, stock: 40 },
+      { weight: '500g (Family Pack)', originalPrice: 899, price: 699, stock: 50 },
+      { weight: '1kg (Value Pack)', originalPrice: 1699, price: 1349, stock: 25 },
+    ]);
+  };
+
   const handleAddProduct = async (e) => {
     e.preventDefault();
     if (!newProductImage) {
@@ -346,15 +402,23 @@ export default function AdminDashboard() {
       const payload = {
         name: newProductName,
         slug: generatedSlug,
+        category: newProductCategory,
+        sku: newProductSku,
+        stockStatus: newStockStatus,
         description: newProductDesc,
+        keyHighlights: newHighlightsText,
         image: newProductImage,
         spiceLevel: newProductSpice,
+        shelfLife: newShelfLife,
+        storageInstructions: newStorageCare,
+        promotionalBanner: newPromoBanner,
+        deliveryNote: newDeliveryNote,
         batchCode: newBatchCode,
         mfgDate: newMfgDate,
         expiryDate: newExpiryDate,
         variants: newVariants.map((v) => ({
           weight: v.weight.trim(),
-          originalPrice: Number(v.originalPrice) || Number(v.price) + 50,
+          originalPrice: Number(v.originalPrice) || Number(v.price),
           price: Number(v.price),
           stock: Number(v.stock),
         })),
@@ -364,7 +428,13 @@ export default function AdminDashboard() {
       const freshDates = getDefaultBatchDates();
       setShowAddModal(false);
       setNewProductName('');
+      setNewProductCategory('Non-Veg Pickles > Chicken Pickles');
+      setNewProductSku('NVP-CHK-BNL-001');
+      setNewStockStatus('In Stock (Fresh Batch Ready)');
+      setNewProductSpice('Medium-Spicy (Customizable on request)');
+      setNewShelfLife('90 Days (3 Months) without artificial preservatives');
       setNewProductDesc('');
+      setNewHighlightsText(DEFAULT_HIGHLIGHTS_TEXT);
       setNewProductImage('');
       setNewBatchCode(freshDates.batch);
       setNewMfgDate(freshDates.today);
@@ -382,7 +452,7 @@ export default function AdminDashboard() {
       prod.variants?.length > 0
         ? prod.variants.map((v) => ({
             weight: v.weight,
-            originalPrice: v.originalPrice || v.price + 50,
+            originalPrice: v.originalPrice || v.price,
             price: v.price,
             stock: v.stock !== undefined ? v.stock : 25,
           }))
@@ -390,10 +460,24 @@ export default function AdminDashboard() {
 
     setEditingProduct({
       _id: prod._id,
-      name: prod.name,
-      description: prod.description,
+      name: prod.name || '',
+      category: prod.category || 'Non-Veg Pickles > Chicken Pickles',
+      sku: prod.sku || '',
+      stockStatus: prod.stockStatus || 'In Stock (Fresh Batch Ready)',
+      description: prod.description || '',
+      keyHighlightsText: Array.isArray(prod.keyHighlights)
+        ? prod.keyHighlights.join('\n')
+        : DEFAULT_HIGHLIGHTS_TEXT,
       image: prod.images?.[0] || '',
-      spiceLevel: prod.spiceLevel || 'Medium',
+      spiceLevel: prod.spiceLevel || 'Medium-Spicy',
+      shelfLife: prod.shelfLife || '90 Days (3 Months) without artificial preservatives',
+      storageInstructions:
+        prod.storageInstructions ||
+        'Keep oil layer submerged over the pieces; use a clean, dry spoon every time; store in a cool, dry place or refrigerate for longer freshness.',
+      promotionalBanner: prod.promotionalBanner || '',
+      deliveryNote:
+        prod.deliveryNote ||
+        'Dispatch within 1–2 business days; standard delivery in 2–5 business days.',
       batchCode: prod.batchCode || freshDates.batch,
       mfgDate: prod.mfgDate || freshDates.today,
       expiryDate: prod.expiryDate || freshDates.expiry,
@@ -415,15 +499,23 @@ export default function AdminDashboard() {
     try {
       await API.put(`/products/${editingProduct._id}`, {
         name: editingProduct.name,
+        category: editingProduct.category,
+        sku: editingProduct.sku,
+        stockStatus: editingProduct.stockStatus,
         description: editingProduct.description,
+        keyHighlights: editingProduct.keyHighlightsText,
         image: editingProduct.image,
         spiceLevel: editingProduct.spiceLevel,
+        shelfLife: editingProduct.shelfLife,
+        storageInstructions: editingProduct.storageInstructions,
+        promotionalBanner: editingProduct.promotionalBanner,
+        deliveryNote: editingProduct.deliveryNote,
         batchCode: editingProduct.batchCode,
         mfgDate: editingProduct.mfgDate,
         expiryDate: editingProduct.expiryDate,
         variants: editingProduct.variants.map((v) => ({
           weight: v.weight.trim(),
-          originalPrice: Number(v.originalPrice) || Number(v.price) + 50,
+          originalPrice: Number(v.originalPrice) || Number(v.price),
           price: Number(v.price),
           stock: Number(v.stock),
         })),
@@ -585,7 +677,7 @@ export default function AdminDashboard() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="text-2xl font-black text-gray-900">Admin Control Center</h1>
-              <p className="text-xs text-gray-500">Manage live orders, stock inventory, batch expiry, courier tracking & coupons</p>
+              <p className="text-xs text-gray-500">Manage live orders, custom product pricing & offers, stock inventory, courier tracking & coupons</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -702,7 +794,7 @@ export default function AdminDashboard() {
                 <AlertTriangle size={15} />
               </div>
               <p className="text-xl sm:text-2xl font-black text-gray-900">{lowStockCount}</p>
-              <span className="text-[10px] text-red-700 font-semibold">Variants with ≤ 5 jars</span>
+              <span className="text-[10px] text-red-700 font-semibold">Variants with ≤ 5 units</span>
             </div>
           </div>
 
@@ -777,7 +869,6 @@ export default function AdminDashboard() {
         {/* VIEW 1: ORDERS DASHBOARD */}
         {activeView === 'orders' && (
           <div className="space-y-4">
-            {/* Search & CSV Export Bar */}
             <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
               <div className="relative flex-1">
                 <Search size={15} className="absolute left-3.5 top-3 text-gray-400" />
@@ -807,7 +898,6 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            {/* Status Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
               {[
                 { id: 'All', label: 'All Orders', count: orders.length, icon: Boxes },
@@ -855,7 +945,6 @@ export default function AdminDashboard() {
 
                   return (
                     <div key={order._id} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 flex flex-col lg:flex-row justify-between gap-6">
-                      {/* Customer & Address */}
                       <div className="space-y-2 max-w-xs">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] font-mono font-bold bg-gray-100 text-gray-700 px-2 py-0.5 rounded">
@@ -896,7 +985,6 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Ordered Items & Payment Status Control */}
                       <div className="flex-1 space-y-2.5 border-t lg:border-t-0 lg:border-l border-gray-100 pt-4 lg:pt-0 lg:pl-6">
                         <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Items Ordered</h4>
                         <div className="space-y-1">
@@ -912,7 +1000,6 @@ export default function AdminDashboard() {
                           <span>₹{order.totalPrice}</span>
                         </div>
 
-                        {/* Payment Status Control (COD Collection / Refund) */}
                         <div className="flex items-center justify-between gap-2 bg-gray-50 p-2 rounded-xl border border-gray-200">
                           <span className="text-[11px] font-bold text-gray-600">Payment Status:</span>
                           <select
@@ -933,7 +1020,6 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Status & Courier Tracking Controls */}
                       <div className="flex flex-col justify-between gap-3 border-t lg:border-t-0 lg:border-l border-gray-100 pt-4 lg:pt-0 lg:pl-6 min-w-[230px]">
                         <div>
                           <label className="text-xs font-bold text-gray-700 block mb-1">Order Status</label>
@@ -950,7 +1036,6 @@ export default function AdminDashboard() {
                           </select>
                         </div>
 
-                        {/* Courier Partner & Tracking ID */}
                         <div className="bg-gray-50 p-2.5 rounded-xl border border-gray-200 space-y-2">
                           <span className="text-[10px] font-black text-gray-600 uppercase block">
                             Courier & Tracking ID
@@ -992,63 +1077,89 @@ export default function AdminDashboard() {
         {/* VIEW 2: PRODUCT & INVENTORY MANAGEMENT */}
         {activeView === 'products' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+            <div className="flex flex-wrap justify-between items-center gap-3 bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
               <div>
-                <h3 className="font-bold text-gray-900 text-sm">Active Store Catalog, Batch & Stock</h3>
-                <p className="text-xs text-gray-500">Manage 250g, 500g, 1kg packs, photos, batch dates & stock counts</p>
+                <h3 className="font-bold text-gray-900 text-sm">Active Store Catalog, Offers & Stock</h3>
+                <p className="text-xs text-gray-500">Set custom pack sizes, Regular MRP, Offer Price, active offer banners, SKU & batch dates</p>
               </div>
               <button
                 onClick={() => setShowAddModal(true)}
-                className="bg-red-800 text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-red-900 transition flex items-center gap-1.5"
+                className="bg-red-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-red-900 transition flex items-center gap-1.5"
               >
                 <Plus size={16} />
-                <span>Add New Pickle</span>
+                <span>Add New Pickle Listing</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {products.map((prod) => (
-                <div key={prod._id} className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-3">
-                  <img src={prod.images?.[0]} alt={prod.name} className="h-36 w-full object-cover rounded-xl" />
-                  <div className="flex justify-between items-start gap-2">
-                    <div>
-                      <h4 className="font-bold text-gray-900 text-sm">{prod.name}</h4>
-                      <span className="text-[10px] bg-red-100 text-red-800 px-2 py-0.5 rounded-md font-bold inline-block mt-1">
-                        🌶️ {prod.spiceLevel || 'Medium'} Spice
-                      </span>
+                <div key={prod._id} className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-3 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <img src={prod.images?.[0]} alt={prod.name} className="h-36 w-full object-cover rounded-xl" />
+                      {prod.sku && (
+                        <span className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded">
+                          SKU: {prod.sku}
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => openEditModal(prod)}
-                        className="text-blue-700 hover:text-blue-900 p-1.5 bg-blue-50 rounded-lg transition"
-                        title="Edit Price, Batch & Stock"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteProduct(prod._id)}
-                        className="text-red-600 hover:text-red-800 p-1.5 bg-red-50 rounded-lg transition"
-                        title="Delete Pickle"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-xs text-gray-500 line-clamp-2">{prod.description}</p>
 
-                  {/* FSSAI Batch & Expiry Pill */}
-                  <div className="bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center justify-between text-[10px] font-bold text-gray-700">
-                    <span className="font-mono text-red-900">{prod.batchCode || 'BATCH-2026-A'}</span>
-                    <span>Exp: {prod.expiryDate || '4 Months'}</span>
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <span className="text-[10px] font-bold text-gray-400 block">
+                          {prod.category || 'Non-Veg Pickles > Chicken Pickles'}
+                        </span>
+                        <h4 className="font-bold text-gray-900 text-sm">{prod.name}</h4>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="text-[10px] bg-red-100 text-red-800 px-2 py-0.5 rounded-md font-bold">
+                            🌶️ {prod.spiceLevel || 'Medium-Spicy'}
+                          </span>
+                          <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md font-bold">
+                            {prod.stockStatus || 'In Stock'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => openEditModal(prod)}
+                          className="text-blue-700 hover:text-blue-900 p-1.5 bg-blue-50 rounded-lg transition"
+                          title="Edit Listing, Rates & Offers"
+                        >
+                          <Edit2 size={15} />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteProduct(prod._id)}
+                          className="text-red-600 hover:text-red-800 p-1.5 bg-red-50 rounded-lg transition"
+                          title="Delete Pickle"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-gray-500 line-clamp-2">{prod.description}</p>
+
+                    {prod.promotionalBanner && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 text-[10px] font-bold text-emerald-900">
+                        🎁 {prod.promotionalBanner}
+                      </div>
+                    )}
+
+                    {/* FSSAI Batch & Expiry Pill */}
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center justify-between text-[10px] font-bold text-gray-700">
+                      <span className="font-mono text-red-900">{prod.batchCode || 'BATCH-2026-A'}</span>
+                      <span>Exp: {prod.expiryDate || prod.shelfLife || '90 Days'}</span>
+                    </div>
                   </div>
                   
                   <div className="pt-2 border-t border-gray-100 space-y-1.5">
                     {prod.variants?.map((v, i) => {
                       const stockCount = v.stock !== undefined ? v.stock : 25;
                       const isLow = stockCount <= 5;
+                      const disc = calcDiscountPercent(v.originalPrice, v.price);
                       return (
                         <div key={i} className="flex justify-between items-center text-xs">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-semibold text-gray-700">{v.weight}:</span>
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -1059,11 +1170,16 @@ export default function AdminDashboard() {
                                   : 'bg-emerald-100 text-emerald-800'
                               }`}
                             >
-                              {stockCount === 0 ? 'Out of Stock' : `${stockCount} jars`}
+                              {stockCount === 0 ? 'Out' : `${stockCount} units`}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            {v.originalPrice && (
+                          <div className="flex items-center gap-1.5">
+                            {disc > 0 && (
+                              <span className="text-[9px] font-black bg-green-100 text-green-800 px-1.5 py-0.5 rounded">
+                                {disc}% OFF
+                              </span>
+                            )}
+                            {v.originalPrice > v.price && (
                               <span className="text-gray-400 line-through text-[11px]">₹{v.originalPrice}</span>
                             )}
                             <span className="font-black text-red-800">₹{v.price}</span>
@@ -1136,55 +1252,135 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ADD PRODUCT MODAL (With Photo Upload + Dynamic 250g/500g/1kg Variants) */}
+        {/* ADD PRODUCT LISTING MODAL (Complete Owner Dashboard Listing Fields) */}
         {showAddModal && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-xl max-h-[92vh] overflow-y-auto">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-black text-gray-900">Add New Pickle Variety</h3>
-                <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <X size={18} />
-                </button>
+            <div className="bg-white rounded-3xl p-6 max-w-2xl w-full space-y-4 shadow-xl max-h-[92vh] overflow-y-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                <div>
+                  <h3 className="text-lg font-black text-gray-900">Add Product Listing</h3>
+                  <p className="text-[11px] text-gray-500">Enter storefront details, pack sizes, Regular MRP & Offer Prices</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={fillSampleAndhraListing}
+                    className="bg-amber-100 hover:bg-amber-200 text-red-900 text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 transition"
+                  >
+                    <Sparkles size={13} />
+                    <span>Fill Sample Listing</span>
+                  </button>
+                  <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600 p-1">
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
 
-              <form onSubmit={handleAddProduct} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <form onSubmit={handleAddProduct} className="space-y-3.5">
+                {/* Product Title */}
+                <div>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">Product Title *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Authentic Andhra Boneless Chicken Pickle (Homemade Kodi Pachadi)"
+                    value={newProductName}
+                    onChange={(e) => setNewProductName(e.target.value)}
+                    className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-semibold"
+                  />
+                </div>
+
+                {/* Category, SKU, Stock Status */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1">Pickle Name *</label>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Category</label>
                     <input
                       type="text"
-                      required
-                      placeholder="e.g. Gongura Chicken Pickle"
-                      value={newProductName}
-                      onChange={(e) => setNewProductName(e.target.value)}
+                      value={newProductCategory}
+                      onChange={(e) => setNewProductCategory(e.target.value)}
+                      placeholder="Non-Veg Pickles > Chicken Pickles"
                       className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1">Spice Level</label>
-                    <select
-                      value={newProductSpice}
-                      onChange={(e) => setNewProductSpice(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-bold"
-                    >
-                      <option value="Mild">Mild</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Spicy">Spicy</option>
-                      <option value="Extra Fiery">Extra Fiery</option>
-                    </select>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">SKU</label>
+                    <input
+                      type="text"
+                      value={newProductSku}
+                      onChange={(e) => setNewProductSku(e.target.value.toUpperCase())}
+                      placeholder="NVP-CHK-BNL-001"
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Stock Status</label>
+                    <input
+                      type="text"
+                      value={newStockStatus}
+                      onChange={(e) => setNewStockStatus(e.target.value)}
+                      placeholder="In Stock (Fresh Batch Ready)"
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
                   </div>
                 </div>
 
+                {/* Spice Level & Shelf Life */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Spice Level</label>
+                    <input
+                      type="text"
+                      value={newProductSpice}
+                      onChange={(e) => setNewProductSpice(e.target.value)}
+                      placeholder="Medium-Spicy (Customizable on request)"
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Shelf Life</label>
+                    <input
+                      type="text"
+                      value={newShelfLife}
+                      onChange={(e) => setNewShelfLife(e.target.value)}
+                      placeholder="90 Days (3 Months) without artificial preservatives"
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Product Description */}
                 <div>
-                  <label className="text-xs font-bold text-gray-700 block mb-1">Description *</label>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">Product Description (Copy for Storefront) *</label>
                   <textarea
                     required
-                    rows="2"
-                    placeholder="Rich tangy sorrel leaves blended with boneless chicken..."
+                    rows="3"
+                    placeholder="Slow-cooked in small homemade batches using tender, skinless boneless chicken pieces..."
                     value={newProductDesc}
                     onChange={(e) => setNewProductDesc(e.target.value)}
                     className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
                   />
+                </div>
+
+                {/* Key Highlights & Storage Care */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Key Highlights (One per line)</label>
+                    <textarea
+                      rows="4"
+                      value={newHighlightsText}
+                      onChange={(e) => setNewHighlightsText(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Storage & Care</label>
+                    <textarea
+                      rows="4"
+                      value={newStorageCare}
+                      onChange={(e) => setNewStorageCare(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* Direct Photo Upload OR Image URL */}
@@ -1207,7 +1403,7 @@ export default function AdminDashboard() {
                       placeholder="https://..."
                       value={newProductImage}
                       onChange={(e) => setNewProductImage(e.target.value)}
-                      className="flex-1 min-w-[140px] text-xs p-2 border border-gray-300 rounded-xl text-black bg-white"
+                      className="flex-1 min-w-[160px] text-xs p-2 border border-gray-300 rounded-xl text-black bg-white"
                     />
                   </div>
                   {newProductImage && (
@@ -1217,6 +1413,106 @@ export default function AdminDashboard() {
                       className="h-20 w-28 object-cover rounded-xl border border-gray-300"
                     />
                   )}
+                </div>
+
+                {/* Pricing, Pack Sizes & Active Offer Table */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-black text-gray-800">
+                      Pricing, Pack Sizes & Active Offer (Pack Size | Regular MRP | Offer Price | Stock)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewVariants((prev) => [
+                          ...prev,
+                          { weight: '1kg (Value Pack)', originalPrice: 1699, price: 1349, stock: 25 },
+                        ])
+                      }
+                      className="text-[11px] font-bold text-red-800 hover:underline flex items-center gap-1"
+                    >
+                      <Plus size={12} /> Add Pack Size
+                    </button>
+                  </div>
+
+                  {newVariants.map((v, idx) => {
+                    const discountPct = calcDiscountPercent(v.originalPrice, v.price);
+                    return (
+                      <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-amber-50/70 p-2 rounded-xl border border-amber-200">
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. 250g (Trial Pack)"
+                          value={v.weight}
+                          onChange={(e) => updateNewVariant(idx, 'weight', e.target.value)}
+                          className="col-span-4 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
+                        />
+                        <input
+                          type="number"
+                          required
+                          placeholder="Regular MRP"
+                          value={v.originalPrice}
+                          onChange={(e) => updateNewVariant(idx, 'originalPrice', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
+                        />
+                        <input
+                          type="number"
+                          required
+                          placeholder="Offer ₹"
+                          value={v.price}
+                          onChange={(e) => updateNewVariant(idx, 'price', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
+                        />
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          placeholder="Stock"
+                          value={v.stock}
+                          onChange={(e) => updateNewVariant(idx, 'stock', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
+                        />
+                        <div className="col-span-1 text-center">
+                          <span className="text-[10px] font-black text-emerald-800 bg-emerald-100 px-1.5 py-1 rounded block">
+                            {discountPct > 0 ? `${discountPct}%` : '0%'}
+                          </span>
+                        </div>
+                        {newVariants.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setNewVariants((prev) => prev.filter((_, i) => i !== idx))}
+                            className="col-span-1 text-red-600 hover:text-red-800 flex justify-center"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Promotional Offer Banner & Delivery Note */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Promotional Offer Banner</label>
+                    <textarea
+                      rows="2"
+                      placeholder="Festive Batch Offer: Flat 20%+ OFF on all pack sizes + Free Delivery on orders above ₹999."
+                      value={newPromoBanner}
+                      onChange={(e) => setNewPromoBanner(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Delivery & Fulfillment Note</label>
+                    <textarea
+                      rows="2"
+                      placeholder="Dispatch within 1–2 business days; standard delivery in 2–5 business days..."
+                      value={newDeliveryNote}
+                      onChange={(e) => setNewDeliveryNote(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* Batch Code, MFG & Expiry Dates */}
@@ -1253,72 +1549,6 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Dynamic Pack Sizes (250g, 500g, 1kg, etc.) */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-gray-700">Pack Sizes, Pricing & Stock</label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNewVariants((prev) => [
-                          ...prev,
-                          { weight: '1kg', originalPrice: 1200, price: 999, stock: 10 },
-                        ])
-                      }
-                      className="text-[11px] font-bold text-red-800 hover:underline flex items-center gap-1"
-                    >
-                      <Plus size={12} /> Add Pack Size
-                    </button>
-                  </div>
-
-                  {newVariants.map((v, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-amber-50/60 p-2 rounded-xl border border-amber-200">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Weight"
-                        value={v.weight}
-                        onChange={(e) => updateNewVariant(idx, 'weight', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="MRP ₹"
-                        value={v.originalPrice}
-                        onChange={(e) => updateNewVariant(idx, 'originalPrice', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="Offer ₹"
-                        value={v.price}
-                        onChange={(e) => updateNewVariant(idx, 'price', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
-                      />
-                      <input
-                        type="number"
-                        required
-                        min="0"
-                        placeholder="Jars"
-                        value={v.stock}
-                        onChange={(e) => updateNewVariant(idx, 'stock', e.target.value)}
-                        className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
-                      />
-                      {newVariants.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setNewVariants((prev) => prev.filter((_, i) => i !== idx))}
-                          className="col-span-1 text-red-600 hover:text-red-800 flex justify-center"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
@@ -1331,7 +1561,7 @@ export default function AdminDashboard() {
                     type="submit"
                     className="flex-1 bg-red-800 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-red-900"
                   >
-                    Save Product
+                    Publish Product Listing
                   </button>
                 </div>
               </form>
@@ -1339,12 +1569,15 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* EDIT PRODUCT, BATCH & DYNAMIC VARIANTS MODAL */}
+        {/* EDIT PRODUCT LISTING, RATES & OFFERS MODAL */}
         {editingProduct && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-xl max-h-[92vh] overflow-y-auto">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-black text-gray-900">Edit Pickle, Batch & Stock</h3>
+            <div className="bg-white rounded-3xl p-6 max-w-2xl w-full space-y-4 shadow-xl max-h-[92vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div>
+                  <h3 className="text-lg font-black text-gray-900">Edit Product Listing, Rates & Offers</h3>
+                  <p className="text-[11px] text-gray-500">Update pack pricing, discounts, stock units, and storefront details</p>
+                </div>
                 <button
                   onClick={() => setEditingProduct(null)}
                   className="text-gray-400 hover:text-gray-600"
@@ -1353,45 +1586,101 @@ export default function AdminDashboard() {
                 </button>
               </div>
 
-              <form onSubmit={handleUpdateProduct} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <form onSubmit={handleUpdateProduct} className="space-y-3.5">
+                <div>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">Product Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingProduct.name}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                    className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1">Pickle Name</label>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Category</label>
                     <input
                       type="text"
-                      required
-                      value={editingProduct.name}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                      value={editingProduct.category}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
                       className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
                     />
                   </div>
                   <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">SKU</label>
+                    <input
+                      type="text"
+                      value={editingProduct.sku}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, sku: e.target.value.toUpperCase() })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Stock Status</label>
+                    <input
+                      type="text"
+                      value={editingProduct.stockStatus}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, stockStatus: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
                     <label className="text-xs font-bold text-gray-700 block mb-1">Spice Level</label>
-                    <select
+                    <input
+                      type="text"
                       value={editingProduct.spiceLevel}
                       onChange={(e) => setEditingProduct({ ...editingProduct, spiceLevel: e.target.value })}
-                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white font-bold"
-                    >
-                      <option value="Mild">Mild</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Spicy">Spicy</option>
-                      <option value="Extra Fiery">Extra Fiery</option>
-                    </select>
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Shelf Life</label>
+                    <input
+                      type="text"
+                      value={editingProduct.shelfLife}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, shelfLife: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-gray-700 block mb-1">Description</label>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">Product Description *</label>
                   <textarea
                     required
-                    rows="2"
+                    rows="3"
                     value={editingProduct.description}
                     onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
                     className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
                   />
                 </div>
 
-                {/* Photo Upload or URL */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Key Highlights (One per line)</label>
+                    <textarea
+                      rows="4"
+                      value={editingProduct.keyHighlightsText}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, keyHighlightsText: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Storage & Care</label>
+                    <textarea
+                      rows="4"
+                      value={editingProduct.storageInstructions}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, storageInstructions: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                </div>
+
                 <div className="bg-gray-50 p-3 rounded-2xl border border-gray-200 space-y-2">
                   <label className="text-xs font-bold text-gray-700 block">Product Photo</label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1410,12 +1699,116 @@ export default function AdminDashboard() {
                       required
                       value={editingProduct.image}
                       onChange={(e) => setEditingProduct({ ...editingProduct, image: e.target.value })}
-                      className="flex-1 min-w-[140px] text-xs p-2 border border-gray-300 rounded-xl text-black bg-white"
+                      className="flex-1 min-w-[160px] text-xs p-2 border border-gray-300 rounded-xl text-black bg-white"
                     />
                   </div>
                 </div>
 
-                {/* Batch Code, MFG & Expiry Dates */}
+                {/* Pricing, Pack Sizes & Active Offer */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-black text-gray-800">
+                      Pricing, Pack Sizes & Active Offer (Pack Size | Regular MRP | Offer Price | Stock)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct((prev) => ({
+                          ...prev,
+                          variants: [
+                            ...prev.variants,
+                            { weight: '1kg (Value Pack)', originalPrice: 1699, price: 1349, stock: 25 },
+                          ],
+                        }))
+                      }
+                      className="text-[11px] font-bold text-red-800 hover:underline flex items-center gap-1"
+                    >
+                      <Plus size={12} /> Add Pack Size
+                    </button>
+                  </div>
+
+                  {editingProduct.variants.map((v, idx) => {
+                    const discountPct = calcDiscountPercent(v.originalPrice, v.price);
+                    return (
+                      <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-amber-50/70 p-2 rounded-xl border border-amber-200">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Pack Size"
+                          value={v.weight}
+                          onChange={(e) => updateEditVariant(idx, 'weight', e.target.value)}
+                          className="col-span-4 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
+                        />
+                        <input
+                          type="number"
+                          required
+                          placeholder="Regular MRP"
+                          value={v.originalPrice}
+                          onChange={(e) => updateEditVariant(idx, 'originalPrice', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
+                        />
+                        <input
+                          type="number"
+                          required
+                          placeholder="Offer ₹"
+                          value={v.price}
+                          onChange={(e) => updateEditVariant(idx, 'price', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
+                        />
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          placeholder="Stock"
+                          value={v.stock}
+                          onChange={(e) => updateEditVariant(idx, 'stock', e.target.value)}
+                          className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
+                        />
+                        <div className="col-span-1 text-center">
+                          <span className="text-[10px] font-black text-emerald-800 bg-emerald-100 px-1.5 py-1 rounded block">
+                            {discountPct > 0 ? `${discountPct}%` : '0%'}
+                          </span>
+                        </div>
+                        {editingProduct.variants.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct((prev) => ({
+                                ...prev,
+                                variants: prev.variants.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="col-span-1 text-red-600 hover:text-red-800 flex justify-center"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Promotional Offer Banner</label>
+                    <textarea
+                      rows="2"
+                      value={editingProduct.promotionalBanner}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, promotionalBanner: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Delivery & Fulfillment Note</label>
+                    <textarea
+                      rows="2"
+                      value={editingProduct.deliveryNote}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, deliveryNote: e.target.value })}
+                      className="w-full text-xs p-2.5 border border-gray-300 rounded-xl text-black bg-white"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="text-[11px] font-bold text-gray-700 block mb-1">Batch Code</label>
@@ -1451,80 +1844,6 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Dynamic Pack Sizes (250g, 500g, 1kg, etc.) */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-gray-700">Pack Sizes (Weight | MRP | Offer ₹ | Stock)</label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingProduct((prev) => ({
-                          ...prev,
-                          variants: [
-                            ...prev.variants,
-                            { weight: '1kg', originalPrice: 1200, price: 999, stock: 10 },
-                          ],
-                        }))
-                      }
-                      className="text-[11px] font-bold text-red-800 hover:underline flex items-center gap-1"
-                    >
-                      <Plus size={12} /> Add 1kg / Custom Size
-                    </button>
-                  </div>
-
-                  {editingProduct.variants.map((v, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-amber-50/60 p-2 rounded-xl border border-amber-200">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Weight"
-                        value={v.weight}
-                        onChange={(e) => updateEditVariant(idx, 'weight', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="MRP ₹"
-                        value={v.originalPrice}
-                        onChange={(e) => updateEditVariant(idx, 'originalPrice', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="Offer ₹"
-                        value={v.price}
-                        onChange={(e) => updateEditVariant(idx, 'price', e.target.value)}
-                        className="col-span-3 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white font-bold"
-                      />
-                      <input
-                        type="number"
-                        required
-                        min="0"
-                        placeholder="Jars"
-                        value={v.stock}
-                        onChange={(e) => updateEditVariant(idx, 'stock', e.target.value)}
-                        className="col-span-2 text-xs p-2 border border-gray-300 rounded-lg text-black bg-white"
-                      />
-                      {editingProduct.variants.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingProduct((prev) => ({
-                              ...prev,
-                              variants: prev.variants.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="col-span-1 text-red-600 hover:text-red-800 flex justify-center"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
@@ -1537,7 +1856,7 @@ export default function AdminDashboard() {
                     type="submit"
                     className="flex-1 bg-red-800 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-red-900"
                   >
-                    Save Changes
+                    Save Listing Changes
                   </button>
                 </div>
               </form>
@@ -1663,7 +1982,7 @@ export default function AdminDashboard() {
                   <span className="text-gray-500 flex items-center gap-1.5">
                     <Shield size={14} className="text-red-800" /> Access Privileges:
                   </span>
-                  <span className="font-bold text-green-700">Orders, Products, Stock, Batch & Payments</span>
+                  <span className="font-bold text-green-700">Orders, Products, Pricing, Offers & Payments</span>
                 </div>
               </div>
 
