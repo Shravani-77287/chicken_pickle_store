@@ -67,7 +67,7 @@ app.use('/api/coupons', couponRoutes);
 app.use('/api/reviews', reviewRoutes);
 
 const PORT = process.env.PORT || 5000;
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/chicken_pickle_store';
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/chicken_pickle_db';
 
 mongoose
   .connect(MONGO_URI)
