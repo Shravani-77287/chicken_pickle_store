@@ -162,3 +162,24 @@ Bash
 cd frontend
 npm run dev
 Storefront runs on http://localhost:3000 | Owner Admin Portal: http://localhost:3000/admin/login.
+
+
+Production Deployment
+Database (MongoDB Atlas): Create a free M0 cluster, configure a database user, allow network access (0.0.0.0/0), and copy the MONGO_URI.
+
+Backend (Render): Deploy the backend/ directory as a Node Web Service (Build: npm install, Start: node server.js) and add all backend environment variables (NODE_ENV=production).
+
+Frontend (Vercel): Import the repository, set the Root Directory to frontend/, add NEXT_PUBLIC_API_URL pointing to your live Render URL (/api), and deploy.
+
+👩‍💻 Developer & Contact
+Vishwanadhula Shravani
+
+Full-Stack MERN & Next.js Developer
+
+Email: vishwanadhulashravani3@gmail.com
+
+LinkedIn: linkedin.com/in/shravanivishwanadhula
+
+GitHub: github.com/Shravani-77287
+
+Portfolio: https://cyber-pastel-career-canvas.lovable.app/
