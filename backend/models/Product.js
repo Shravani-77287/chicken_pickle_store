@@ -1,78 +1,135 @@
 // backend/models/Product.js
 const mongoose = require('mongoose');
 
-const getDefaultDates = () => {
-  const now = new Date();
-  const mfg = now.toISOString().slice(0, 10);
-  const expDate = new Date(now);
-  expDate.setMonth(expDate.getMonth() + 4);
-  const exp = expDate.toISOString().slice(0, 10);
-  return { mfg, exp };
-};
+const variantSchema = new mongoose.Schema(
+  {
+    weight: { type: String, required: true, trim: true },
+    originalPrice: { type: Number, required: true },
+    price: { type: Number, required: true },
+    stock: { type: Number, default: 25, min: 0 },
+  },
+  { _id: false }
+);
 
 const productSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    description: { type: String, required: true },
-    category: { type: String, default: 'Chicken Pickles' },
-    images: [{ type: String, required: true }],
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+    },
+    category: {
+      type: String,
+      default: 'Non-Veg Pickles > Chicken Pickles',
+      trim: true,
+    },
+    sku: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    stockStatus: {
+      type: String,
+      default: 'In Stock (Fresh Batch Ready)',
+      trim: true,
+    },
+    description: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    keyHighlights: {
+      type: [String],
+      default: [
+        '100% skinless boneless chicken cuts',
+        'Groundnut oil base with traditional spice masala',
+        'No artificial colors or preservatives',
+        'Packed in leak-proof food-grade pouches/jars',
+      ],
+    },
+    images: {
+      type: [String],
+      default: [],
+    },
     spiceLevel: {
       type: String,
-      enum: ['Mild', 'Medium', 'Spicy', 'Extra Fiery'],
-      default: 'Medium',
+      default: 'Medium-Spicy',
+      trim: true,
     },
-    variants: [
-      {
-        weight: { type: String, required: true },
-        originalPrice: { type: Number, required: true },
-        price: { type: Number, required: true },
-        stock: { type: Number, default: 25 },
-      },
-    ],
-    // Batch & Expiry Traceability (FSSAI Mandatory)
+    shelfLife: {
+      type: String,
+      default: '90 Days (3 Months) without artificial preservatives',
+      trim: true,
+    },
+    storageInstructions: {
+      type: String,
+      default:
+        'Keep oil layer submerged over the pieces; use a clean, dry spoon every time; store in a cool, dry place or refrigerate for longer freshness.',
+      trim: true,
+    },
+    promotionalBanner: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    deliveryNote: {
+      type: String,
+      default:
+        'Dispatch within 1–2 business days; standard delivery in 2–5 business days (same/next-day local delivery option in Hyderabad).',
+      trim: true,
+    },
+    ingredients: {
+      type: String,
+      default:
+        'Skinless boneless chicken pieces, cold-pressed groundnut oil, sun-dried red chilli powder, fresh ginger-garlic paste, roasted spices, lemon juice, iodized salt.',
+      trim: true,
+    },
+    nutritionalInfo: {
+      type: String,
+      default: 'Small-batch homemade preparation • Zero added artificial colors or synthetic preservatives',
+      trim: true,
+    },
+    allergens: {
+      type: String,
+      default: 'Contains groundnut oil and spices. Prepared in a kitchen handling mustard and sesame.',
+      trim: true,
+    },
+    fssaiNumber: {
+      type: String,
+      default: '23626000000000',
+      trim: true,
+    },
     batchCode: {
       type: String,
-      default: () => `BATCH-${new Date().toISOString().slice(0, 7).replace('-', '')}-A`,
+      default: 'BATCH-2026-A',
       trim: true,
     },
     mfgDate: {
       type: String,
-      default: () => getDefaultDates().mfg,
+      default: '',
     },
     expiryDate: {
       type: String,
-      default: () => getDefaultDates().exp,
+      default: '',
     },
-    // Indian FSSAI & Food Labelling Disclosures
-    isNonVeg: { type: Boolean, default: true },
-    ingredients: {
-      type: String,
-      default:
-        'Fresh Boneless Chicken, Cold-Pressed Groundnut Oil, Guntur Red Chilli Powder, Garlic, Ginger, Turmeric, Fenugreek, Mustard Seeds, Curry Leaves, Lemon Juice, Iodized Salt.',
+    variants: {
+      type: [variantSchema],
+      default: [],
     },
-    allergens: {
-      type: String,
-      default: 'Contains Mustard & Groundnut Oil. Processed in a kitchen that handles sesame and nuts.',
+    rating: {
+      type: Number,
+      default: 4.8,
     },
-    shelfLife: {
-      type: String,
-      default: '4 Months from Date of Manufacture (Refrigerate after opening)',
+    numReviews: {
+      type: Number,
+      default: 12,
     },
-    storageInstructions: {
-      type: String,
-      default: 'Store in a cool, dry place. Always use a clean, dry spoon. Keep oil layer above pickle pieces.',
-    },
-    fssaiNumber: {
-      type: String,
-      default: '23626000000000 (Applied / Registered Home Kitchen)',
-    },
-    nutritionalInfo: {
-      type: String,
-      default: 'Per 100g (Approx): Energy 340 kcal | Protein 18g | Total Fat 26g | Carbohydrates 8g | Sodium 920mg',
-    },
-    rating: { type: Number, default: 4.8 },
-    numReviews: { type: Number, default: 12 },
   },
   { timestamps: true }
 );
