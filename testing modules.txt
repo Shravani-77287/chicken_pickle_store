@@ -1,0 +1,20 @@
+# Chicken Pickle Store Testing
+
+1.Module 1 Notes — Storefront & Browsing:
+
+-Customers can browse all chicken pickle varieties, switch between 250g, 500g, and 1kg jar sizes, and see live prices and discounts.
+-Search, spice-level filters, price sorting, and wishlist saving work smoothly without reloading the page.
+-Every product page displays mandatory Indian food safety details (FSSAI number, batch code, manufacturing/expiry dates, ingredients, and allergen info).
+
+2.Module 2 Notes — Customer Accounts & Security:
+
+Customers can register with their name, mobile number, email, and password, and sign in or out anytime.
+Forgotten passwords can be reset safely using a 6-digit verification code.
+Passwords are encrypted in the database, and customer accounts are strictly blocked from opening the Owner Admin Portal.
+
+3.Module 3 Notes — Cart, Shipping & Checkout:
+
+The slide-out cart updates quantities, savings, and grand totals in real time and automatically unlocks free delivery on orders of ₹499 or more.
+Entering a 6-digit Indian PIN code verifies the city/state live, calculates zone-based shipping, and saves multiple addresses (Home/Office) for repeat checkouts.
+Promo coupons, optional GSTIN input, delivery instructions, Cash on Delivery, Razorpay online payments, and instant WhatsApp order sharing all work smoothly.
+Razorpay not working rightnow cause apis were not used 
