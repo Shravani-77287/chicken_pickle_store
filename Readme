@@ -130,3 +130,35 @@ SMTP_USER=your_email@gmail.com
 SMTP_PASS=your_16_char_app_password
 
 ---
+
+3. Frontend Setup
+Open a new terminal window and install frontend dependencies:
+
+Bash
+cd frontend
+npm install
+Create a .env.local file inside the frontend/ folder:
+
+Code snippet
+NEXT_PUBLIC_API_URL=http://localhost:5000/api
+NEXT_PUBLIC_OWNER_WHATSAPP=919876543210
+
+# Optional: Cloudinary Free Tier for Product Image Uploads
+NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloud_name
+NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=your_unsigned_preset
+▶️ Running the Project
+Run the backend and frontend servers simultaneously in two separate terminals:
+
+Terminal 1 — Start Backend API & Socket.io Server:
+
+Bash
+cd backend
+node server.js
+Server runs on http://localhost:5000 (Health Check: http://localhost:5000/api/health).
+
+Terminal 2 — Start Next.js Frontend:
+
+Bash
+cd frontend
+npm run dev
+Storefront runs on http://localhost:3000 | Owner Admin Portal: http://localhost:3000/admin/login.
