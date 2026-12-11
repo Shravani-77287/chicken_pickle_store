@@ -8,7 +8,9 @@ import API from '../../../lib/api';
 import { ArrowLeft, Printer, ShieldCheck } from 'lucide-react';
 
 export default function InvoicePage() {
-  const { id } = useParams();
+  const params = useParams();
+  const id = params?.id;
+
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -32,8 +34,8 @@ export default function InvoicePage() {
     return (
       <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-4 space-y-4">
         <p className="text-base font-black text-gray-900">Invoice not found</p>
-        <Link href="/" className="bg-red-800 text-white text-xs font-bold px-5 py-2.5 rounded-full">
-          Return to Store
+        <Link href="/orders" className="bg-red-800 text-white text-xs font-bold px-5 py-2.5 rounded-full">
+          Back to My Orders
         </Link>
       </div>
     );
