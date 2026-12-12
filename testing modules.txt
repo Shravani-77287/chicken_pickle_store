@@ -27,3 +27,11 @@ Logged-in customers can view their complete order history, copy Order IDs, and r
 Every order generates a printable/PDF-ready GST tax invoice displaying FSSAI registration, itemised HSN pricing, shipping, and grand total.
 
 Customers can track orders using their mobile number or Order ID, and self-cancel orders only before packing starts (automatically restoring jar stock).
+
+5. Module 5 Notes — Owner Admin Control Center:
+
+Only authorized store owners can access /admin, which displays live revenue, pending dispatch counts, and low-stock jar alerts.
+
+Incoming customer orders trigger a live sound chime and appear on the dashboard automatically without needing a page refresh.
+
+The owner can update delivery stages, assign courier tracking IDs, mark Cash on Delivery orders as paid, view GST invoices, manage 250g/500g/1kg stock and batch expiry dates, create promo coupons, and export order reports to CSV.
