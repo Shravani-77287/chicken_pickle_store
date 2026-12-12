@@ -35,3 +35,11 @@ Only authorized store owners can access /admin, which displays live revenue, pen
 Incoming customer orders trigger a live sound chime and appear on the dashboard automatically without needing a page refresh.
 
 The owner can update delivery stages, assign courier tracking IDs, mark Cash on Delivery orders as paid, view GST invoices, manage 250g/500g/1kg stock and batch expiry dates, create promo coupons, and export order reports to CSV.
+
+6.Module 6 Notes — Policies, Support & Mobile Responsiveness:
+
+The storefront footer and /policies page provide complete Indian e-commerce disclosures (Shipping, Cancellation/Refunds, Privacy, Terms, FSSAI license, and Grievance Officer contact) required for Razorpay KYC approval.
+
+Customers can read pickle storage/delivery FAQs on /support, raise support or bulk-order tickets via WhatsApp, and chat directly using the floating WhatsApp button.
+
+All customer and admin screens adapt cleanly across mobile phones, tablets, and desktop browsers.
