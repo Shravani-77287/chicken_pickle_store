@@ -18,3 +18,12 @@ The slide-out cart updates quantities, savings, and grand totals in real time an
 Entering a 6-digit Indian PIN code verifies the city/state live, calculates zone-based shipping, and saves multiple addresses (Home/Office) for repeat checkouts.
 Promo coupons, optional GSTIN input, delivery instructions, Cash on Delivery, Razorpay online payments, and instant WhatsApp order sharing all work smoothly.
 Razorpay not working rightnow cause apis were not used 
+
+
+4. Module 4 Notes — Order Tracking, Cancellation & Invoices:
+
+Logged-in customers can view their complete order history, copy Order IDs, and reorder past purchases in one click.
+
+Every order generates a printable/PDF-ready GST tax invoice displaying FSSAI registration, itemised HSN pricing, shipping, and grand total.
+
+Customers can track orders using their mobile number or Order ID, and self-cancel orders only before packing starts (automatically restoring jar stock).
