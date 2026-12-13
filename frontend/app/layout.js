@@ -3,6 +3,7 @@ import './globals.css';
 import { CartProvider } from '../context/CartContext';
 import Footer from '../components/Footer';
 import WhatsAppButton from '../components/WhatsAppButton';
+import CustomerCareChat from '../components/CustomerCareChat';
 
 export const metadata = {
   title: 'Chicken Pickle Store | Authentic Homestyle Non-Veg Pickles',
@@ -25,6 +26,7 @@ export default function RootLayout({ children }) {
         <CartProvider>
           <div className="flex-1">{children}</div>
           <Footer />
+          <CustomerCareChat />
           <WhatsAppButton />
         </CartProvider>
       </body>
