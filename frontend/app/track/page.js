@@ -1,9 +1,10 @@
 // frontend/app/track/page.js
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import API from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import {
   ArrowLeft,
   Search,
@@ -15,9 +16,39 @@ import {
   Copy,
   Check,
   XCircle,
+  ExternalLink,
+  FileText,
+  Calendar,
+  Zap,
 } from 'lucide-react';
 
 const STEPS = ['Preparing Batch', 'Packed', 'Out for Delivery', 'Delivered'];
+
+const formatDeliveryDateLabel = (dateStr) => {
+  if (!dateStr) return '';
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const getCourierTrackingUrl = (partner, trackingId) => {
+  const p = String(partner || '').toLowerCase();
+  const id = encodeURIComponent(String(trackingId || '').trim());
+
+  if (p.includes('dtdc')) return `https://www.dtdc.in/tracking.asp?strCnno=${id}`;
+  if (p.includes('india post') || p.includes('speed post'))
+    return `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx`;
+  if (p.includes('delhivery')) return `https://www.delhivery.com/track/package/${id}`;
+  if (p.includes('bluedart') || p.includes('blue dart'))
+    return `https://www.bluedart.com/tracking?trackFor=0&trackNo=${id}`;
+
+  return `https://www.google.com/search?q=${encodeURIComponent(`${partner} tracking ${trackingId}`)}`;
+};
 
 export default function TrackOrderPage() {
   const [identifier, setIdentifier] = useState('');
@@ -25,6 +56,22 @@ export default function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    const handleOrderUpdated = (updatedOrder) => {
+      setOrders((prev) =>
+        prev.map((o) => (o._id === updatedOrder._id ? updatedOrder : o))
+      );
+    };
+
+    socket.on('order-updated', handleOrderUpdated);
+    return () => {
+      socket.off('order-updated', handleOrderUpdated);
+    };
+  }, []);
 
   const handleTrack = async (e) => {
     e.preventDefault();
@@ -73,9 +120,12 @@ export default function TrackOrderPage() {
 
       <div className="max-w-2xl mx-auto px-4 pt-10 space-y-6">
         <div className="text-center space-y-2">
+          <span className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-[11px] font-bold px-3 py-1 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" /> Live Real-Time Tracking
+          </span>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900">Track Your Pickle Order</h1>
           <p className="text-xs text-gray-500">
-            Enter your 10-digit registered phone number or Order ID to check live batch & courier status
+            Enter your 10-digit registered phone number or Order ID to watch live status updates
           </p>
         </div>
 
@@ -113,6 +163,7 @@ export default function TrackOrderPage() {
           {orders.map((order) => {
             const currentStepIndex = STEPS.indexOf(order.status);
             const hasCourierInfo = Boolean(order.courierPartner || order.trackingId);
+            const isExpress = order.deliverySpeed === 'EXPRESS';
 
             return (
               <div
@@ -121,7 +172,7 @@ export default function TrackOrderPage() {
               >
                 <div className="flex flex-wrap justify-between items-start gap-2 border-b border-gray-100 pb-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black text-gray-900">
                         Order #{order._id.slice(-6).toUpperCase()}
                       </span>
@@ -142,6 +193,18 @@ export default function TrackOrderPage() {
                           </>
                         )}
                       </button>
+                      <Link
+                        href={`/invoice/${order._id}`}
+                        className="text-[10px] font-bold text-red-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1 transition"
+                      >
+                        <FileText size={11} />
+                        <span>Invoice</span>
+                      </Link>
+                      {isExpress && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-red-900 border border-amber-300">
+                          <Zap size={10} className="fill-amber-500 text-amber-600" /> Express
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-gray-500 mt-1">
                       Placed on {new Date(order.createdAt).toLocaleString('en-IN')}
@@ -149,11 +212,29 @@ export default function TrackOrderPage() {
                   </div>
                   <div className="text-right">
                     <span className="text-base font-black text-red-800 block">₹{order.totalPrice}</span>
-                    <span className="text-[10px] font-bold text-gray-500">{order.paymentMethod}</span>
+                    <span className="text-[10px] font-bold text-gray-500">
+                      {order.paymentMethod} • {order.paymentStatus}
+                    </span>
                   </div>
                 </div>
 
-                {/* Progress Stepper or Cancelled Banner */}
+                {/* Expected Delivery Date Highlight */}
+                {order.status !== 'Cancelled' && order.estimatedDeliveryDate && (
+                  <div className="bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                      <Calendar size={14} className="text-emerald-700" />
+                      <span>
+                        Expected Delivery:{' '}
+                        <strong>{formatDeliveryDateLabel(order.estimatedDeliveryDate)}</strong>
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-700">
+                      {order.customer?.cityState || order.shippingZone}
+                    </span>
+                  </div>
+                )}
+
+                {/* Progress Stepper */}
                 {order.status === 'Cancelled' ? (
                   <div className="bg-red-50 border border-red-200 p-3.5 rounded-2xl flex items-center gap-2 text-red-800 text-xs font-bold">
                     <XCircle size={18} />
@@ -165,9 +246,10 @@ export default function TrackOrderPage() {
                       const isDone = idx <= currentStepIndex;
                       const icons = [Flame, Package, Truck, CheckCircle];
                       const StepIcon = icons[idx];
+                      const historyEntry = (order.statusHistory || []).find((h) => h.status === step);
 
                       return (
-                        <div key={step} className="text-center space-y-1.5">
+                        <div key={step} className="text-center space-y-1">
                           <div
                             className={`w-9 h-9 mx-auto rounded-full flex items-center justify-center transition ${
                               isDone
@@ -184,14 +266,22 @@ export default function TrackOrderPage() {
                           >
                             {step}
                           </p>
+                          {historyEntry?.timestamp && (
+                            <span className="text-[9px] text-gray-400 block">
+                              {new Date(historyEntry.timestamp).toLocaleTimeString('en-IN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 )}
 
-                {/* Courier Partner & Tracking ID Box */}
-                {hasCourierInfo ? (
+                {/* Courier Partner & Tracking ID */}
+                {hasCourierInfo && (
                   <div className="bg-blue-50/80 border border-blue-200 p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div>
                       <span className="text-[10px] font-black text-blue-800 uppercase block">
@@ -206,31 +296,37 @@ export default function TrackOrderPage() {
                     </div>
 
                     {order.trackingId && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(order.trackingId, `track-${order._id}`)}
-                        className="bg-white border border-blue-200 text-blue-800 font-bold text-[11px] px-3 py-1.5 rounded-xl flex items-center gap-1 hover:bg-blue-100 transition"
-                      >
-                        {copiedKey === `track-${order._id}` ? (
-                          <>
-                            <Check size={13} className="text-emerald-600" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={13} />
-                            <span>Copy ID</span>
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(order.trackingId, `track-${order._id}`)}
+                          className="bg-white border border-blue-200 text-blue-800 font-bold text-[11px] px-3 py-1.5 rounded-xl flex items-center gap-1 hover:bg-blue-100 transition"
+                        >
+                          {copiedKey === `track-${order._id}` ? (
+                            <>
+                              <Check size={13} className="text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} />
+                              <span>Copy ID</span>
+                            </>
+                          )}
+                        </button>
+
+                        <a
+                          href={getCourierTrackingUrl(order.courierPartner, order.trackingId)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bg-blue-700 hover:bg-blue-800 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1 transition"
+                        >
+                          <span>Courier Site</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
                     )}
                   </div>
-                ) : (
-                  order.status === 'Out for Delivery' && (
-                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-[11px] text-amber-900 font-semibold">
-                      🚚 Dispatched for delivery! Courier AWB tracking ID will appear here once updated by the store.
-                    </div>
-                  )
                 )}
 
                 {/* Items & Address */}
@@ -243,13 +339,24 @@ export default function TrackOrderPage() {
                       <span className="font-bold">₹{item.price * item.quantity}</span>
                     </div>
                   ))}
+                  {isExpress && (
+                    <div className="flex justify-between text-red-800 font-bold">
+                      <span>⚡ Fast Express Delivery Charge</span>
+                      <span>+₹{order.expressFee || 60}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-amber-50/70 p-3 rounded-2xl text-[11px] text-gray-700 flex items-start gap-2">
                   <MapPin size={14} className="text-red-800 shrink-0 mt-0.5" />
                   <span>
                     {order.customer?.name} • {order.customer?.address} —{' '}
-                    <strong>{order.customer?.pincode}</strong>
+                    <strong>{order.customer?.pincode}</strong>{' '}
+                    {(order.customer?.cityState || order.shippingZone) && (
+                      <span className="text-gray-500">
+                        ({order.customer?.cityState || order.shippingZone})
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>

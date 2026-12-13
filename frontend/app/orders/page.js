@@ -22,7 +22,21 @@ import {
   Flame,
   CheckCircle,
   ShoppingBag,
+  Calendar,
+  Zap,
 } from 'lucide-react';
+
+const formatDeliveryDateLabel = (dateStr) => {
+  if (!dateStr) return '';
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
 
 const getStatusBadge = (status) => {
   switch (status) {
@@ -92,7 +106,6 @@ export default function MyOrdersPage() {
   useEffect(() => {
     fetchMyOrders();
 
-    // Live Socket.io updates when admin updates order status
     const socket = getSocket();
     if (socket) {
       const handleOrderUpdated = (updatedOrder) => {
@@ -162,7 +175,6 @@ export default function MyOrdersPage() {
 
   return (
     <main className="min-h-screen bg-amber-50 text-gray-900 pb-16">
-      {/* Header */}
       <header className="bg-white border-b border-amber-200 sticky top-0 z-40">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
           <Link
@@ -196,7 +208,7 @@ export default function MyOrdersPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900">My Orders</h1>
           <p className="text-xs text-gray-500 mt-1">
-            View your ordered pickle jars, download GST invoices, track shipments, or reorder in one click
+            View your ordered pickle jars, expected delivery dates, GST invoices, and live status
           </p>
         </div>
 
@@ -236,6 +248,7 @@ export default function MyOrdersPage() {
             {orders.map((order) => {
               const badge = getStatusBadge(order.status);
               const StatusIcon = badge.icon;
+              const isExpress = order.deliverySpeed === 'EXPRESS';
 
               return (
                 <div
@@ -274,6 +287,12 @@ export default function MyOrdersPage() {
                           <StatusIcon size={12} />
                           <span>{order.status}</span>
                         </span>
+
+                        {isExpress && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-red-900 border border-amber-300">
+                            <Zap size={10} className="fill-amber-500 text-amber-600" /> Express Delivery
+                          </span>
+                        )}
                       </div>
 
                       <p className="text-[11px] text-gray-500">
@@ -293,6 +312,22 @@ export default function MyOrdersPage() {
                       </span>
                     </div>
                   </div>
+
+                  {/* Expected Delivery Date Banner */}
+                  {order.status !== 'Cancelled' && order.estimatedDeliveryDate && (
+                    <div className="bg-emerald-50/90 border border-emerald-200 px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                        <Calendar size={14} className="text-emerald-700" />
+                        <span>
+                          {order.status === 'Delivered' ? 'Delivered / Expected Date:' : 'Expected Delivery Date:'}{' '}
+                          <strong>{formatDeliveryDateLabel(order.estimatedDeliveryDate)}</strong>
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        {order.customer?.cityState || order.shippingZone}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Ordered Items with Product Images */}
                   <div className="divide-y divide-gray-100">
