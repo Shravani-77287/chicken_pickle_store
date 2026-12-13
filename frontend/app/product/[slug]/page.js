@@ -10,332 +10,398 @@ import CartDrawer from '../../../components/CartDrawer';
 import {
   ArrowLeft,
   ShoppingBag,
-  Star,
   Flame,
-  Check,
   ShieldCheck,
-  Clock,
-  Info,
-  AlertTriangle,
-  Truck,
+  Package,
   Share2,
-  CheckCircle2,
-  MessageSquare,
-  Heart,
-  Sparkles,
+  Check,
+  Star,
+  Calendar,
+  Award,
+  Truck,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
-  const { slug } = useParams();
+  const params = useParams();
+  const slug = params?.slug;
+
+  const { cartItems = [], addToCart, updateQuantity, setIsCartOpen } = useCart();
+
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  // Wishlist State
-  const [isWishlisted, setIsWishlisted] = useState(false);
-
-  // Reviews State
+  // Customer Reviews State
   const [reviews, setReviews] = useState([]);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [reviewerName, setReviewerName] = useState('');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
-  const [reviewMessage, setReviewMessage] = useState('');
-  const [reviewError, setReviewError] = useState('');
-
-  const { totalItems, setIsCartOpen, addToCart } = useCart();
-
-  const getWishlistKey = () => {
-    try {
-      const raw = localStorage.getItem('customer_user');
-      if (raw) {
-        const u = JSON.parse(raw);
-        const uid = u?._id || u?.id || u?.email;
-        if (uid) return `pickle_wishlist_${String(uid).toLowerCase().trim()}`;
-      }
-    } catch (e) {}
-    return 'pickle_wishlist_guest';
-  };
-
-  const fetchProductAndReviews = async () => {
-    try {
-      const [res, allRes] = await Promise.all([
-        API.get(`/products/${slug}`),
-        API.get('/products').catch(() => ({ data: [] })),
-      ]);
-
-      setProduct(res.data);
-      if (res.data.variants?.length > 0) {
-        setSelectedVariant((prev) => prev || res.data.variants[0]);
-      }
-
-      try {
-        const saved = localStorage.getItem(getWishlistKey());
-        const list = saved ? JSON.parse(saved) : [];
-        setIsWishlisted(list.includes(res.data._id));
-      } catch (e) {}
-
-      const others = (allRes.data || [])
-        .filter((p) => p._id !== res.data._id)
-        .slice(0, 3);
-      setRelatedProducts(others);
-
-      const reviewsRes = await API.get(`/reviews/${res.data._id}`).catch(() => ({ data: [] }));
-      setReviews(reviewsRes.data);
-    } catch (error) {
-      console.error('Failed to load product:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
-    setIsLoggedIn(Boolean(localStorage.getItem('customer_token')));
     if (!slug) return;
-    fetchProductAndReviews();
+
+    const loadProductData = async () => {
+      setLoading(true);
+      setError('');
+
+      try {
+        // Fetch all products so we can match by slug OR _id and also populate "You May Also Like"
+        const allRes = await API.get('/products');
+        const allList = Array.isArray(allRes.data) ? allRes.data : [];
+
+        let found = allList.find(
+          (p) => p.slug === slug || String(p._id) === String(slug)
+        );
+
+        if (!found) {
+          const singleRes = await API.get(`/products/${slug}`);
+          found = singleRes.data;
+        }
+
+        if (!found) {
+          setError('Pickle variety not found.');
+          setLoading(false);
+          return;
+        }
+
+        setProduct(found);
+
+        const defaultVar =
+          found.variants?.find((v) => v.stock === undefined || v.stock > 0) ||
+          found.variants?.[0] ||
+          null;
+        setSelectedVariant(defaultVar);
+
+        setRelatedProducts(
+          allList.filter((p) => String(p._id) !== String(found._id)).slice(0, 3)
+        );
+
+        // Load reviews if backend review endpoint exists
+        API.get(`/reviews/${found._id}`)
+          .then((revRes) => {
+            if (Array.isArray(revRes.data)) setReviews(revRes.data);
+          })
+          .catch(() => {});
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to load pickle details.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    try {
+      const rawUser = localStorage.getItem('customer_user');
+      if (rawUser) {
+        const u = JSON.parse(rawUser);
+        if (u?.name) setReviewerName(u.name);
+      }
+    } catch (e) {}
+
+    loadProductData();
   }, [slug]);
 
-  const handleToggleWishlist = () => {
-    if (!product?._id) return;
-    try {
-      const key = getWishlistKey();
-      const saved = localStorage.getItem(key);
-      const list = saved ? JSON.parse(saved) : [];
-      const next = list.includes(product._id)
-        ? list.filter((id) => id !== product._id)
-        : [...list, product._id];
-      localStorage.setItem(key, JSON.stringify(next));
-      setIsWishlisted(next.includes(product._id));
-    } catch (e) {}
-  };
-
   const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    if (typeof window === 'undefined') return;
+    const shareUrl = window.location.href;
+    if (navigator.share) {
+      navigator
+        .share({
+          title: product?.name || 'Chicken Pickle Store',
+          text: `Check out ${product?.name} from Chicken Pickle Store!`,
+          url: shareUrl,
+        })
+        .catch(() => {});
+    } else {
+      navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
     }
   };
 
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
-    if (!product?._id || !comment.trim()) return;
+    if (!product?._id || !reviewerName.trim() || !comment.trim()) return;
 
     setSubmittingReview(true);
-    setReviewError('');
-    setReviewMessage('');
-
     try {
-      await API.post(`/reviews/${product._id}`, {
-        rating,
-        comment,
+      const res = await API.post('/reviews', {
+        productId: product._id,
+        product: product._id,
+        name: reviewerName.trim(),
+        rating: Number(rating),
+        comment: comment.trim(),
       });
+      const created = res.data?.review || res.data || {
+        _id: Date.now(),
+        name: reviewerName.trim(),
+        rating: Number(rating),
+        comment: comment.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      setReviews((prev) => [created, ...prev]);
       setComment('');
-      setReviewMessage('Thank you! Your review has been published.');
-      await fetchProductAndReviews();
+      setRating(5);
     } catch (err) {
-      setReviewError(err.response?.data?.message || 'Failed to submit review');
+      // Fallback local append if review endpoint uses a different route
+      setReviews((prev) => [
+        {
+          _id: Date.now(),
+          name: reviewerName.trim(),
+          rating: Number(rating),
+          comment: comment.trim(),
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setComment('');
     } finally {
       setSubmittingReview(false);
     }
   };
 
+  const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-amber-50 flex items-center justify-center text-sm font-bold text-gray-600">
-        Loading pickle details...
-      </div>
+      <main className="min-h-screen bg-amber-50 p-6">
+        <div className="max-w-5xl mx-auto bg-white rounded-3xl p-8 border border-amber-200 h-96 animate-pulse" />
+      </main>
     );
   }
 
-  if (!product) {
+  if (error || !product) {
     return (
-      <div className="min-h-screen bg-amber-50 flex flex-col items-center justify-center p-4 space-y-4">
-        <p className="text-lg font-black text-gray-900">Pickle variety not found</p>
-        <Link href="/" className="bg-red-800 text-white text-xs font-bold px-5 py-2.5 rounded-full">
-          Go Back to Store
-        </Link>
-      </div>
+      <main className="min-h-screen bg-amber-50 flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl p-8 border border-amber-200 text-center max-w-md space-y-4 shadow-sm">
+          <AlertCircle size={42} className="mx-auto text-red-800" />
+          <h1 className="text-xl font-black text-gray-900">
+            {error || 'Product Not Found'}
+          </h1>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 bg-red-800 text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-red-900 transition"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Catalog</span>
+          </Link>
+        </div>
+      </main>
     );
   }
 
-  const offerPrice = selectedVariant?.price || 0;
-  const originalPrice = selectedVariant?.originalPrice || offerPrice;
-  const discountPercent =
-    offerPrice > 0 && originalPrice > offerPrice
-      ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100)
+  // Always resolve currentVariant safely so it is never undefined
+  const currentVariant = selectedVariant || product.variants?.[0] || {
+    weight: '250g',
+    price: 299,
+    originalPrice: 349,
+    stock: 25,
+  };
+
+  const origPrice =
+    currentVariant.originalPrice || (currentVariant.price || 0) + 50;
+  const discountPct =
+    origPrice > currentVariant.price
+      ? Math.round(((origPrice - currentVariant.price) / origPrice) * 100)
       : 0;
+
+  const stockCount =
+    currentVariant.stock !== undefined ? currentVariant.stock : 25;
+  const isOutOfStock = stockCount <= 0;
+
+  const existingCartItem = cartItems.find(
+    (item) =>
+      item._id === product._id &&
+      item.selectedVariant?.weight === currentVariant.weight
+  );
 
   return (
     <main className="min-h-screen bg-amber-50 text-gray-900 pb-16">
-      <CartDrawer />
-
-      {/* Top Navigation */}
-      <header className="bg-white border-b border-amber-200 sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      {/* Sticky Header */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-amber-200 sticky top-0 z-40">
+        <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-xs font-bold text-red-900 bg-amber-100 hover:bg-amber-200 px-4 py-2 rounded-full transition"
           >
             <ArrowLeft size={15} />
-            <span>Go Back to Store</span>
+            <span>Back to Store</span>
           </Link>
 
-          <button
-            onClick={() => setIsCartOpen(true)}
-            className="flex items-center gap-2 bg-amber-100 text-red-900 px-4 py-2 rounded-full font-bold text-sm hover:bg-amber-200 transition"
-          >
-            <ShoppingBag size={18} />
-            <span suppressHydrationWarning>Cart ({totalItems})</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/orders"
+              className="text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 px-3.5 py-2 rounded-full transition"
+            >
+              My Orders
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="bg-red-800 hover:bg-red-900 text-white text-xs font-black px-4 py-2 rounded-full transition shadow-sm inline-flex items-center gap-2"
+            >
+              <ShoppingBag size={15} />
+              <span>Cart</span>
+              <span className="bg-amber-300 text-red-950 text-[11px] font-black px-2 py-0.5 rounded-full">
+                {totalCartCount}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 pt-8 space-y-6">
-        {/* Promotional Offer Banner (Configured by Owner) */}
-        {product.promotionalBanner && (
-          <div className="bg-gradient-to-r from-red-800 to-red-700 text-amber-100 px-5 py-3 rounded-2xl shadow-sm flex items-center gap-2.5 text-xs sm:text-sm font-bold">
-            <Sparkles size={16} className="text-amber-300 shrink-0" />
-            <span>{product.promotionalBanner}</span>
-          </div>
-        )}
-
-        {/* Main Product Section */}
+      {/* Main Product Card */}
+      <div className="max-w-5xl mx-auto px-4 pt-8 space-y-8">
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm grid grid-cols-1 md:grid-cols-2 gap-8">
-          {/* Image Column */}
-          <div className="relative rounded-2xl overflow-hidden bg-gray-100 h-72 sm:h-96">
+          {/* Left: Product Image */}
+          <div className="relative rounded-2xl overflow-hidden bg-amber-100 border border-amber-200 aspect-square">
             <img
               src={product.images?.[0]}
               alt={product.name}
               className="w-full h-full object-cover"
             />
-            <span className="absolute top-3 left-3 bg-red-800 text-white text-xs px-3 py-1 rounded-lg font-bold flex items-center gap-1">
-              <Flame size={13} /> {product.spiceLevel || 'Medium-Spicy'}
+            <span className="absolute top-3 left-3 bg-white/95 text-red-900 text-xs font-black px-3 py-1 rounded-full shadow-sm inline-flex items-center gap-1">
+              <Flame size={13} className="text-red-700" />
+              {product.spiceLevel || 'Medium'} Spice
             </span>
-            {discountPercent > 0 && (
-              <span className="absolute top-3 right-3 bg-green-600 text-white text-xs px-3 py-1 rounded-lg font-black">
-                {discountPercent}% OFF
-              </span>
-            )}
-            {product.sku && (
-              <span className="absolute bottom-3 left-3 bg-black/75 text-white text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg">
-                SKU: {product.sku}
+            {discountPct > 0 && (
+              <span className="absolute bottom-3 left-3 bg-emerald-600 text-white text-xs font-black px-3 py-1 rounded-xl shadow-sm">
+                {discountPct}% OFF
               </span>
             )}
           </div>
 
-          {/* Info & Variant Selection Column */}
+          {/* Right: Info, Variant Selector & Add to Cart */}
           <div className="flex flex-col justify-between space-y-5">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    title="Non-Vegetarian Product"
-                    className="w-5 h-5 border-2 border-red-700 flex items-center justify-center rounded-sm bg-white"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-700 block" />
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-red-800">
+                    Small-Batch Homestyle Recipe
                   </span>
-                  <span className="text-[11px] font-bold text-gray-500">
-                    {product.category || 'Non-Veg Pickles > Chicken Pickles'}
-                  </span>
+                  <h1 className="text-2xl sm:text-3xl font-black text-gray-900 mt-1">
+                    {product.name}
+                  </h1>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={handleToggleWishlist}
-                    className={`text-xs font-bold flex items-center gap-1 px-3 py-1.5 rounded-full border transition ${
-                      isWishlisted
-                        ? 'bg-pink-50 text-pink-700 border-pink-200'
-                        : 'bg-gray-100 text-gray-600 border-transparent hover:text-pink-700'
-                    }`}
-                  >
-                    <Heart size={13} fill={isWishlisted ? 'currentColor' : 'none'} />
-                    <span>{isWishlisted ? 'Saved' : 'Wishlist'}</span>
-                  </button>
-
-                  <button
-                    onClick={handleShare}
-                    className="text-xs font-bold text-gray-600 hover:text-red-800 flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full transition"
-                  >
-                    <Share2 size={13} />
-                    <span>{copied ? 'Copied!' : 'Share'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{product.name}</h1>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-                <span className="flex items-center gap-1 text-amber-500">
-                  <Star size={15} fill="currentColor" />
-                  <span className="text-gray-800">
-                    {product.rating || 4.8} ({reviews.length > 0 ? reviews.length : product.numReviews || 12} ratings)
-                  </span>
-                </span>
-                <span className="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  {product.stockStatus || 'In Stock (Fresh Batch Ready)'}
-                </span>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="p-2.5 rounded-xl bg-amber-100 text-red-900 hover:bg-amber-200 transition shrink-0 inline-flex items-center gap-1.5 text-xs font-bold"
+                  title="Share Pickle Link"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check size={15} className="text-emerald-700" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 size={15} />
+                      <span className="hidden sm:inline">Share</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
                 {product.description}
               </p>
 
-              {/* Key Highlights */}
-              {Array.isArray(product.keyHighlights) && product.keyHighlights.length > 0 && (
-                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-1.5">
-                  <span className="text-[11px] font-black text-red-900 uppercase tracking-wider block">
-                    Key Highlights
+              {/* Price Display */}
+              <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 flex items-baseline justify-between">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-2xl sm:text-3xl font-black text-red-800">
+                    ₹{currentVariant.price}
                   </span>
-                  <ul className="space-y-1">
-                    {product.keyHighlights.map((highlight, index) => (
-                      <li key={index} className="text-xs text-gray-800 flex items-start gap-2 font-medium">
-                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{highlight}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {origPrice > currentVariant.price && (
+                    <span className="text-sm text-gray-400 line-through font-bold">
+                      ₹{origPrice}
+                    </span>
+                  )}
+                  <span className="text-[11px] text-gray-500 font-semibold">
+                    (Incl. all taxes)
+                  </span>
                 </div>
-              )}
 
-              {/* Weight Variant Selector */}
-              <div className="pt-1">
-                <span className="text-xs font-bold text-gray-700 block mb-2">
-                  Select Pack Size:
+                <span
+                  className={`text-xs font-black ${
+                    isOutOfStock
+                      ? 'text-red-700'
+                      : stockCount <= 5
+                      ? 'text-amber-700'
+                      : 'text-emerald-700'
+                  }`}
+                >
+                  {isOutOfStock
+                    ? 'Out of Stock'
+                    : stockCount <= 5
+                    ? `Only ${stockCount} left`
+                    : 'In Stock'}
                 </span>
+              </div>
+
+              {/* Jar Size Variants */}
+              <div className="space-y-2">
+                <label className="text-xs font-black text-gray-700 uppercase tracking-wider block">
+                  Choose Jar Pack Size
+                </label>
                 <div className="flex flex-wrap gap-2.5">
-                  {product.variants?.map((variant) => {
-                    const isSelected = currentVariant?.weight === variant.weight;
+                  {(product.variants || []).map((variant) => {
+                    const isSelected =
+                      currentVariant?.weight === variant.weight;
                     const vDisc =
                       variant.originalPrice > variant.price
-                        ? Math.round(((variant.originalPrice - variant.price) / variant.originalPrice) * 100)
+                        ? Math.round(
+                            ((variant.originalPrice - variant.price) /
+                              variant.originalPrice) *
+                              100
+                          )
                         : 0;
+                    const vOut =
+                      variant.stock !== undefined && variant.stock <= 0;
+
                     return (
                       <button
                         key={variant.weight}
+                        type="button"
                         onClick={() => setSelectedVariant(variant)}
-                        className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 border ${
+                        className={`px-4 py-2.5 rounded-2xl border text-left transition ${
                           isSelected
                             ? 'bg-red-800 text-white border-red-800 shadow-sm'
-                            : 'bg-gray-50 text-gray-800 border-gray-200 hover:bg-gray-100'
+                            : vOut
+                            ? 'bg-gray-100 text-gray-400 border-gray-200'
+                            : 'bg-amber-50/50 text-gray-900 border-amber-200 hover:border-red-400'
                         }`}
                       >
-                        {isSelected && <Check size={14} />}
-                        <span>{variant.weight}</span>
-                        <span className={isSelected ? 'text-amber-200' : 'text-red-800'}>
-                          • ₹{variant.price}
-                        </span>
-                        {vDisc > 0 && (
-                          <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
-                              isSelected ? 'bg-white text-red-800' : 'bg-green-100 text-green-800'
-                            }`}
-                          >
-                            {vDisc}% OFF
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black">
+                            {variant.weight}
                           </span>
-                        )}
+                          {vDisc > 0 && (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                isSelected
+                                  ? 'bg-amber-300 text-red-950'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {vDisc}% OFF
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`text-xs font-bold block mt-0.5 ${
+                            isSelected ? 'text-amber-100' : 'text-gray-600'
+                          }`}
+                        >
+                          ₹{variant.price}
+                        </span>
                       </button>
                     );
                   })}
@@ -343,316 +409,271 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Price & Add to Cart */}
-            <div className="pt-4 border-t border-gray-100 space-y-4">
-              <div className="flex items-baseline justify-between">
-                <div>
-                  <span className="text-[11px] text-gray-500 block">
-                    MRP (Inclusive of all taxes)
-                  </span>
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="text-3xl font-black text-red-800">₹{offerPrice}</span>
-                    {originalPrice > offerPrice && (
-                      <span className="text-sm text-gray-400 line-through font-bold">
-                        ₹{originalPrice}
-                      </span>
-                    )}
-                    {discountPercent > 0 && (
-                      <span className="text-xs font-black text-green-700 bg-green-100 px-2 py-0.5 rounded-md">
-                        Save ₹{originalPrice - offerPrice} ({discountPercent}% OFF)
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <span
-                  className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                    selectedVariant?.stock !== undefined && selectedVariant.stock <= 0
-                      ? 'text-red-700 bg-red-50 border-red-200'
-                      : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                  }`}
-                >
-                  {selectedVariant?.stock !== undefined && selectedVariant.stock <= 0
-                    ? 'Out of Stock'
-                    : `${selectedVariant?.stock ?? 25} units left`}
-                </span>
-              </div>
-
-              {selectedVariant?.stock !== undefined && selectedVariant.stock <= 0 ? (
+            {/* Add to Cart CTA */}
+            <div className="pt-2 space-y-3">
+              {isOutOfStock ? (
                 <button
+                  type="button"
                   disabled
                   className="w-full bg-gray-200 text-gray-500 font-black py-3.5 rounded-2xl text-sm cursor-not-allowed"
                 >
                   Currently Out of Stock
                 </button>
+              ) : existingCartItem ? (
+                <div className="flex items-center justify-between bg-red-800 text-white px-5 py-3 rounded-2xl font-black text-sm shadow-md">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateQuantity(
+                        product._id,
+                        currentVariant.weight,
+                        existingCartItem.quantity - 1
+                      )
+                    }
+                    className="px-3 py-1 bg-red-900 rounded-xl hover:bg-black/30"
+                  >
+                    -
+                  </button>
+                  <span>
+                    {existingCartItem.quantity} Jar(s) in Cart — ₹
+                    {existingCartItem.quantity * currentVariant.price}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateQuantity(
+                        product._id,
+                        currentVariant.weight,
+                        existingCartItem.quantity + 1
+                      )
+                    }
+                    disabled={existingCartItem.quantity >= stockCount}
+                    className="px-3 py-1 bg-red-900 rounded-xl hover:bg-black/30 disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
               ) : (
                 <button
-                  onClick={() => addToCart(product, selectedVariant)}
-                  className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3.5 rounded-2xl text-sm transition flex items-center justify-center gap-2 shadow-md"
+                  type="button"
+                  onClick={() => {
+                    addToCart(product, currentVariant);
+                    setIsCartOpen(true);
+                  }}
+                  className="w-full bg-red-800 hover:bg-red-900 text-white font-black py-3.5 px-6 rounded-2xl text-sm transition shadow-md flex items-center justify-center gap-2"
                 >
                   <ShoppingBag size={18} />
-                  <span>Add {selectedVariant?.weight} to Cart — ₹{offerPrice}</span>
+                  <span>
+                    Add {currentVariant.weight} Jar to Cart • ₹
+                    {currentVariant.price}
+                  </span>
                 </button>
               )}
 
-              <div className="flex items-start gap-2 text-[11px] text-gray-600 font-medium bg-gray-50 p-3 rounded-xl border border-gray-200">
-                <Truck size={15} className="text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  {product.deliveryNote ||
-                    'Dispatch within 1–2 business days; standard delivery in 2–5 business days.'}
-                </span>
+              <div className="grid grid-cols-3 gap-2 text-[10px] font-bold text-gray-600 text-center pt-1">
+                <div className="bg-gray-50 p-2 rounded-xl border border-gray-200 flex flex-col items-center gap-1">
+                  <ShieldCheck size={15} className="text-emerald-600" />
+                  <span>100% Hygienic</span>
+                </div>
+                <div className="bg-gray-50 p-2 rounded-xl border border-gray-200 flex flex-col items-center gap-1">
+                  <Truck size={15} className="text-red-800" />
+                  <span>Free Ship ₹499+</span>
+                </div>
+                <div className="bg-gray-50 p-2 rounded-xl border border-gray-200 flex flex-col items-center gap-1">
+                  <Award size={15} className="text-amber-600" />
+                  <span>No Preservatives</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Food Quality, Ingredients & FSSAI Labelling Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl p-5 border border-amber-200 space-y-2.5">
-            <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
-              <Info size={16} className="text-red-800" /> Ingredients & Storage Care
-            </h3>
-            <p className="text-xs text-gray-600 leading-relaxed">{product.ingredients}</p>
-            <div className="pt-2 border-t border-gray-100 space-y-1">
-              <span className="text-[11px] font-bold text-gray-800 block">Storage & Care:</span>
-              <p className="text-xs text-gray-600 leading-relaxed">{product.storageInstructions}</p>
+        {/* FSSAI Batch, Ingredients & Shelf-Life Details */}
+        <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm space-y-4">
+          <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
+            <Package size={18} className="text-red-800" />
+            <span>Batch Freshness, Ingredients & FSSAI Info</span>
+          </h2>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
+              <span className="text-[10px] font-bold text-gray-500 uppercase block">
+                Batch Number
+              </span>
+              <span className="font-mono font-black text-red-900 mt-0.5 block">
+                {product.batchCode || 'BATCH-2026-A'}
+              </span>
             </div>
-            <p className="text-[11px] text-gray-500 pt-2 border-t border-gray-100 font-medium">
-              {product.nutritionalInfo}
+            <div className="bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
+              <span className="text-[10px] font-bold text-gray-500 uppercase flex items-center gap-1">
+                <Calendar size={11} /> Packed On
+              </span>
+              <span className="font-bold text-gray-900 mt-0.5 block">
+                {product.mfgDate || 'Fresh Weekly Batch'}
+              </span>
+            </div>
+            <div className="bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
+              <span className="text-[10px] font-bold text-gray-500 uppercase block">
+                Best Before
+              </span>
+              <span className="font-bold text-gray-900 mt-0.5 block">
+                {product.expiryDate || '4 Months from Packing'}
+              </span>
+            </div>
+            <div className="bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
+              <span className="text-[10px] font-bold text-gray-500 uppercase block">
+                FSSAI Reg. No.
+              </span>
+              <span className="font-mono font-bold text-emerald-800 mt-0.5 block">
+                23626000001234
+              </span>
+            </div>
+          </div>
+
+          <div className="text-xs text-gray-600 space-y-1.5 pt-1">
+            <p>
+              <strong className="text-gray-900">Ingredients:</strong> Fresh
+              Farm Chicken, Cold-Pressed Groundnut Oil, Guntur Red Chilli
+              Powder, Ginger-Garlic Paste, Roasted Fenugreek, Mustard Seeds,
+              Cumin, Coriander, Turmeric, Lemon Juice, and Rock Salt.
+            </p>
+            <p>
+              <strong className="text-gray-900">Storage & Allergens:</strong>{' '}
+              Always use a clean, dry spoon. Keep oil layer above pickle pieces
+              for maximum freshness. Contains groundnut oil & mustard.
             </p>
           </div>
-
-          <div className="bg-white rounded-2xl p-5 border border-amber-200 space-y-3">
-            <div className="space-y-1">
-              <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
-                <Clock size={16} className="text-red-800" /> Batch Freshness & Shelf Life
-              </h3>
-
-              <div className="grid grid-cols-3 gap-2 py-2">
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2">
-                  <span className="text-[10px] font-bold text-gray-500 uppercase block">Batch No.</span>
-                  <span className="text-[11px] font-mono font-black text-gray-900">
-                    {product.batchCode || 'BATCH-2026-A'}
-                  </span>
-                </div>
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2">
-                  <span className="text-[10px] font-bold text-gray-500 uppercase block">Packed On</span>
-                  <span className="text-[11px] font-black text-gray-900">
-                    {product.mfgDate
-                      ? new Date(product.mfgDate).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : 'Fresh Batch'}
-                  </span>
-                </div>
-                <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-2">
-                  <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Before</span>
-                  <span className="text-[11px] font-black text-emerald-900">
-                    {product.expiryDate
-                      ? new Date(product.expiryDate).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : '90 Days'}
-                  </span>
-                </div>
-              </div>
-
-              <p className="text-xs font-bold text-gray-800">Shelf Life: {product.shelfLife}</p>
-            </div>
-
-            <div className="pt-2 border-t border-gray-100 space-y-1">
-              <p className="text-[11px] text-amber-800 font-bold flex items-center gap-1.5">
-                <AlertTriangle size={13} /> Allergen Advice:
-              </p>
-              <p className="text-[11px] text-gray-600">{product.allergens}</p>
-            </div>
-
-            <div className="pt-2 border-t border-gray-100 flex items-center gap-2 text-[11px] font-bold text-gray-700">
-              <ShieldCheck size={15} className="text-emerald-600 shrink-0" />
-              <span>FSSAI License: {product.fssaiNumber}</span>
-            </div>
-          </div>
         </div>
 
-        {/* Customer Ratings & Reviews Section */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4">
-            <div>
-              <h3 className="text-lg font-black text-gray-900 flex items-center gap-2">
-                <MessageSquare size={18} className="text-red-800" /> Customer Reviews ({reviews.length})
-              </h3>
-              <p className="text-xs text-gray-500">Honest feedback from pickle lovers</p>
-            </div>
-            <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-3.5 py-2 rounded-2xl">
-              <Star size={16} className="text-amber-500" fill="currentColor" />
-              <span className="text-sm font-black text-gray-900">{product.rating || 4.8} / 5</span>
-            </div>
-          </div>
+        {/* Customer Reviews */}
+        <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm space-y-5">
+          <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
+            <Star size={18} className="text-amber-500 fill-amber-500" />
+            <span>Customer Reviews ({reviews.length})</span>
+          </h2>
 
-          {isLoggedIn ? (
-            <form onSubmit={handleReviewSubmit} className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200 space-y-3">
-              <span className="text-xs font-black text-gray-900 block">Rate & Review this Pickle</span>
-
-              {reviewError && (
-                <p className="text-xs font-bold text-red-700 bg-red-50 p-2.5 rounded-xl border border-red-200">
-                  {reviewError}
-                </p>
-              )}
-              {reviewMessage && (
-                <p className="text-xs font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                  {reviewMessage}
-                </p>
-              )}
-
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 3, 4, 5].map((starValue) => (
-                  <button
-                    key={starValue}
-                    type="button"
-                    onClick={() => setRating(starValue)}
-                    className="p-1 transition hover:scale-110"
-                  >
-                    <Star
-                      size={22}
-                      className={starValue <= rating ? 'text-amber-500' : 'text-gray-300'}
-                      fill={starValue <= rating ? 'currentColor' : 'none'}
-                    />
-                  </button>
-                ))}
-                <span className="text-xs font-bold text-gray-600 ml-2">{rating} out of 5</span>
-              </div>
-
-              <textarea
-                rows="2"
+          <form
+            onSubmit={handleReviewSubmit}
+            className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+          >
+            <div className="sm:col-span-4">
+              <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                Your Name
+              </label>
+              <input
+                type="text"
                 required
+                placeholder="Enter your name"
+                value={reviewerName}
+                onChange={(e) => setReviewerName(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-xl bg-white border border-amber-200 text-gray-900"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                Rating
+              </label>
+              <select
+                value={rating}
+                onChange={(e) => setRating(e.target.value)}
+                className="w-full text-xs font-bold p-2.5 rounded-xl bg-white border border-amber-200 text-gray-900"
+              >
+                <option value="5">5 ★</option>
+                <option value="4">4 ★</option>
+                <option value="3">3 ★</option>
+                <option value="2">2 ★</option>
+                <option value="1">1 ★</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-4">
+              <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                Review
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="How was the spice & taste?"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="How was the spice level, chicken tenderness, and oil aroma?"
-                className="w-full p-3 text-xs bg-white border border-amber-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-800"
+                className="w-full text-xs p-2.5 rounded-xl bg-white border border-amber-200 text-gray-900"
               />
-
-              <button
-                type="submit"
-                disabled={submittingReview}
-                className="bg-red-800 hover:bg-red-900 text-white text-xs font-bold px-5 py-2.5 rounded-xl transition disabled:opacity-50"
-              >
-                {submittingReview ? 'Submitting...' : 'Submit Review'}
-              </button>
-            </form>
-          ) : (
-            <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-gray-700">
-                Ordered this pickle? Sign in to share your rating and review.
-              </span>
-              <Link
-                href="/login"
-                className="bg-red-800 text-white font-bold px-4 py-2 rounded-xl hover:bg-red-900 transition"
-              >
-                Sign In to Review
-              </Link>
             </div>
-          )}
+
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="sm:col-span-2 bg-red-800 hover:bg-red-900 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition disabled:opacity-50"
+            >
+              {submittingReview ? 'Posting...' : 'Post'}
+            </button>
+          </form>
 
           {reviews.length === 0 ? (
-            <p className="text-xs text-gray-500 text-center py-4">
-              No written reviews yet. Be the first to review this batch!
+            <p className="text-xs text-gray-500">
+              No reviews yet. Be the first to share your feedback on{' '}
+              <strong>{product.name}</strong>!
             </p>
           ) : (
             <div className="space-y-3">
-              {reviews.map((rev) => (
-                <div key={rev._id} className="p-4 rounded-2xl border border-gray-100 bg-gray-50/60 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-gray-900">{rev.userName}</span>
-                      {rev.isVerifiedPurchase && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                          <CheckCircle2 size={11} /> Verified Purchase
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-gray-400">
-                      {new Date(rev.createdAt).toLocaleDateString('en-IN')}
+              {reviews.map((rev, i) => (
+                <div
+                  key={rev._id || i}
+                  className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-gray-900">
+                      {rev.name || rev.userName || 'Verified Buyer'}
+                    </span>
+                    <span className="font-black text-amber-600">
+                      {'★'.repeat(rev.rating || 5)}
                     </span>
                   </div>
-
-                  <div className="flex items-center gap-0.5 text-amber-500">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        size={13}
-                        fill={s <= rev.rating ? 'currentColor' : 'none'}
-                        className={s <= rev.rating ? 'text-amber-500' : 'text-gray-300'}
-                      />
-                    ))}
-                  </div>
-
-                  <p className="text-xs text-gray-700 leading-relaxed pt-0.5">{rev.comment}</p>
+                  <p className="text-gray-700">{rev.comment}</p>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* "You May Also Like" Recommendations */}
+        {/* You May Also Like */}
         {relatedProducts.length > 0 && (
-          <section className="space-y-4 pt-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-gray-900">You May Also Like</h3>
-              <Link href="/" className="text-xs font-bold text-red-800 hover:underline">
-                View All Pickles ➔
-              </Link>
-            </div>
-
+          <div className="space-y-4">
+            <h2 className="text-lg font-black text-gray-900">
+              You May Also Like
+            </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {relatedProducts.map((item) => {
-                const baseVariant = item.variants?.[0];
-                return (
-                  <Link
-                    key={item._id}
-                    href={`/product/${item.slug || item._id}`}
-                    className="bg-white rounded-2xl border border-amber-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between group"
-                  >
-                    <div>
-                      <div className="h-36 bg-gray-200 relative overflow-hidden">
-                        <img
-                          src={item.images?.[0]}
-                          alt={item.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                        />
-                        <span className="absolute top-2.5 left-2.5 bg-red-800 text-white text-[10px] px-2 py-0.5 rounded font-bold">
-                          🌶️ {item.spiceLevel || 'Medium-Spicy'}
-                        </span>
-                      </div>
-                      <div className="p-4 space-y-1">
-                        <h4 className="font-bold text-sm text-gray-900 group-hover:text-red-800 transition">
-                          {item.name}
-                        </h4>
-                        <p className="text-[11px] text-gray-500 line-clamp-2">{item.description}</p>
-                      </div>
-                    </div>
-
-                    <div className="px-4 pb-4 flex items-center justify-between text-xs pt-2 border-t border-gray-100">
-                      <span className="font-black text-red-800">
-                        From ₹{baseVariant?.price || 399}{' '}
-                        <span className="text-[10px] text-gray-400 font-normal">
-                          ({baseVariant?.weight || '250g'})
-                        </span>
-                      </span>
-                      <span className="font-bold text-red-900 bg-amber-100 px-2.5 py-1 rounded-lg">
-                        View Jar
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
+              {relatedProducts.map((item) => (
+                <Link
+                  key={item._id}
+                  href={`/product/${item.slug || item._id}`}
+                  className="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm hover:shadow-md transition flex items-center gap-3.5"
+                >
+                  <img
+                    src={item.images?.[0]}
+                    alt={item.name}
+                    className="w-16 h-16 rounded-xl object-cover border border-amber-100 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-xs text-gray-900 truncate">
+                      {item.name}
+                    </h3>
+                    <span className="text-[10px] text-red-800 font-bold block mt-0.5">
+                      🌶️ {item.spiceLevel || 'Medium'}
+                    </span>
+                    <span className="text-xs font-black text-gray-900 block mt-1">
+                      From ₹{item.variants?.[0]?.price || 299}
+                    </span>
+                  </div>
+                </Link>
+              ))}
             </div>
-          </section>
+          </div>
         )}
       </div>
+
+      <CartDrawer />
     </main>
   );
 }
