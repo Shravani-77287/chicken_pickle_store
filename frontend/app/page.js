@@ -18,6 +18,8 @@ import {
   LogOut,
   Search,
   Heart,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import API from '../lib/api';
 import { useCart } from '../context/CartContext';
@@ -38,6 +40,41 @@ export default function HomePage() {
 
   // Search, Filter & Sort States
   const [searchQuery, setSearchQuery] = useState('');
+  const [isListening, setIsListening] = useState(false);
+
+  const handleVoiceSearch = () => {
+    if (typeof window === 'undefined') return;
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      alert('Voice search is supported in Chrome, Edge, and Safari browsers.');
+      return;
+    }
+
+    if (isListening) {
+      setIsListening(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => setIsListening(true);
+    recognition.onresult = (event) => {
+      const spokenText = event.results?.[0]?.[0]?.transcript || '';
+      if (spokenText) {
+        setSearchQuery(spokenText.replace(/\.$/, '').trim());
+      }
+      setIsListening(false);
+    };
+    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => setIsListening(false);
+
+    recognition.start();
+  };
   const [spiceFilter, setSpiceFilter] = useState('All');
   const [sortBy, setSortBy] = useState('newest');
 
