@@ -25,7 +25,11 @@ import {
   MessageCircle,
   Plus,
   Trash2,
+  Zap,
+  Calendar,
 } from 'lucide-react';
+
+const EXPRESS_FEE = 60;
 
 const loadRazorpaySDK = () => {
   return new Promise((resolve) => {
@@ -53,17 +57,52 @@ const getAddressStorageKey = () => {
   return 'pickle_addresses_guest';
 };
 
+const formatDateFromOffset = (daysToAdd) => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysToAdd);
+  return {
+    iso: d.toISOString().slice(0, 10),
+    display: d.toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+  };
+};
+
 const getZoneShippingInfo = (pincode) => {
   const clean = String(pincode || '').trim();
   const prefix2 = clean.slice(0, 2);
 
   if (['50', '51', '52', '53'].includes(prefix2)) {
-    return { baseFee: 30, zoneName: 'Telangana & AP (Local)', eta: '1–2 Days' };
+    return {
+      baseFee: 30,
+      zoneName: 'Telangana & AP (Local)',
+      standardDays: 2,
+      expressDays: 1,
+      standardEta: '1–2 Days',
+      expressEta: 'Next Day (24 Hrs)',
+    };
   }
   if (['56', '60', '40', '11', '70', '38'].includes(prefix2)) {
-    return { baseFee: 50, zoneName: 'Metro & South Zone', eta: '2–4 Days' };
+    return {
+      baseFee: 50,
+      zoneName: 'Metro & South Zone',
+      standardDays: 4,
+      expressDays: 2,
+      standardEta: '2–4 Days',
+      expressEta: '1–2 Days',
+    };
   }
-  return { baseFee: 70, zoneName: 'Rest of India', eta: '3–6 Days' };
+  return {
+    baseFee: 70,
+    zoneName: 'Rest of India',
+    standardDays: 6,
+    expressDays: 3,
+    standardEta: '3–6 Days',
+    expressEta: '2–3 Days',
+  };
 };
 
 function CartDrawer() {
@@ -73,6 +112,7 @@ function CartDrawer() {
   const items = cartItems || [];
 
   const [selectedInstruction, setSelectedInstruction] = useState('door');
+  const [deliverySpeed, setDeliverySpeed] = useState('STANDARD'); // 'STANDARD' or 'EXPRESS'
   const [showGstinInput, setShowGstinInput] = useState(false);
   const [gstin, setGstin] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Razorpay (Cards / UPI / NetBanking)');
@@ -265,12 +305,22 @@ function CartDrawer() {
 
   const itemSavings = itemsOriginalTotal - itemsTotal;
   const zoneInfo = getZoneShippingInfo(customer.pincode);
+  const standardDateObj = formatDateFromOffset(zoneInfo.standardDays);
+  const expressDateObj = formatDateFromOffset(zoneInfo.expressDays);
+  const selectedDateObj =
+    deliverySpeed === 'EXPRESS' ? expressDateObj : standardDateObj;
+
   const isFreeDelivery = itemsTotal >= 499 || items.length === 0;
   const deliveryCharge = isFreeDelivery ? 0 : zoneInfo.baseFee;
+  const expressCharge =
+    items.length > 0 && deliverySpeed === 'EXPRESS' ? EXPRESS_FEE : 0;
   const deliverySavings = isFreeDelivery && items.length > 0 ? zoneInfo.baseFee : 0;
 
   const couponDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
-  const grandTotal = Math.max(0, itemsTotal - couponDiscount + deliveryCharge + handlingCharge);
+  const grandTotal = Math.max(
+    0,
+    itemsTotal - couponDiscount + deliveryCharge + expressCharge + handlingCharge
+  );
   const totalSavings = itemSavings + deliverySavings + couponDiscount;
 
   const handleApplyCoupon = async (e) => {
@@ -365,17 +415,23 @@ function CartDrawer() {
 
     try {
       const orderPayload = {
-        customer,
+        customer: {
+          ...customer,
+          cityState: pinLookup.cityState || zoneInfo.zoneName,
+        },
         orderItems: items.map((item) => ({
           name: item.name,
           quantity: item.quantity,
           price: item.selectedVariant?.price || 0,
           weight: item.selectedVariant?.weight || 'Standard',
+          image: item.images?.[0] || '',
           product: item._id,
         })),
         itemsPrice: itemsTotal,
         discountPrice: couponDiscount,
         shippingPrice: deliveryCharge,
+        deliverySpeed,
+        expressFee: expressCharge,
         totalPrice: grandTotal,
         paymentMethod,
         deliveryInstruction: selectedInstruction,
@@ -395,6 +451,8 @@ function CartDrawer() {
           items: orderSummaryText,
           total: createdOrder.totalPrice || grandTotal,
           paymentMethod,
+          deliverySpeed,
+          expectedDate: selectedDateObj.display,
           customer: { ...customer },
         });
         setOrderSuccess(true);
@@ -417,6 +475,7 @@ function CartDrawer() {
         orderItems: orderPayload.orderItems,
         couponCode: orderPayload.couponCode,
         pincode: customer.pincode,
+        deliverySpeed,
       });
 
       const options = {
@@ -424,7 +483,10 @@ function CartDrawer() {
         amount: rzpOrder.amount,
         currency: rzpOrder.currency,
         name: 'Chicken Pickle Store 🌶️',
-        description: 'Authentic Homestyle Pickle Order',
+        description:
+          deliverySpeed === 'EXPRESS'
+            ? 'Express Fast Delivery Pickle Order'
+            : 'Authentic Homestyle Pickle Order',
         order_id: rzpOrder.id,
         prefill: {
           name: customer.name,
@@ -454,6 +516,8 @@ function CartDrawer() {
               items: orderSummaryText,
               total: createdOrder.totalPrice || grandTotal,
               paymentMethod,
+              deliverySpeed,
+              expectedDate: selectedDateObj.display,
               customer: { ...customer },
             });
             setOrderSuccess(true);
@@ -492,7 +556,7 @@ function CartDrawer() {
     <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-amber-50 text-gray-900 h-full flex flex-col justify-between overflow-hidden shadow-2xl border-l border-amber-200">
         
-        {/* Header (Matches Storefront & Dashboard) */}
+        {/* Header */}
         <div className="p-4 bg-white border-b border-amber-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-red-800 text-white flex items-center justify-center">
@@ -518,8 +582,9 @@ function CartDrawer() {
             <CheckCircle2 size={64} className="text-emerald-600 animate-bounce" />
             <h3 className="text-2xl font-black text-gray-900">Order Placed Successfully!</h3>
             <p className="text-xs text-gray-600 max-w-xs leading-relaxed">
-              We have received your order for fresh homestyle chicken pickle. Track live updates using{' '}
-              <span className="text-red-800 font-bold">{customer.phone}</span>.
+              Expected delivery by{' '}
+              <span className="text-red-800 font-black">{lastOrderDetails?.expectedDate}</span>{' '}
+              ({lastOrderDetails?.deliverySpeed === 'EXPRESS' ? 'Express Fast Delivery ⚡' : 'Standard Delivery'}).
             </p>
 
             <div className="flex flex-col w-full max-w-xs gap-2.5 pt-2">
@@ -530,7 +595,9 @@ function CartDrawer() {
                   }?text=${encodeURIComponent(
                     `Hi Chicken Pickle Store! 🌶️ I just placed an order:\nOrder ID: #${lastOrderDetails.id
                       ?.slice(-6)
-                      .toUpperCase()}\nItems: ${lastOrderDetails.items}\nTotal: ₹${
+                      .toUpperCase()}\nItems: ${lastOrderDetails.items}\nSpeed: ${
+                      lastOrderDetails.deliverySpeed === 'EXPRESS' ? 'Express Fast Delivery' : 'Standard Delivery'
+                    }\nExpected By: ${lastOrderDetails.expectedDate}\nTotal: ₹${
                       lastOrderDetails.total
                     } (${lastOrderDetails.paymentMethod})\nName: ${
                       lastOrderDetails.customer.name
@@ -577,18 +644,109 @@ function CartDrawer() {
         ) : (
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             
-            {/* Free Delivery Progress Bar */}
-            <div className="bg-white px-4 py-3 rounded-2xl border border-amber-200 shadow-sm text-xs">
-              {isFreeDelivery ? (
-                <p className="font-bold text-emerald-700 flex items-center gap-1.5">
-                  <CheckCircle2 size={15} /> Yay! You unlocked FREE Delivery on this order.
-                </p>
-              ) : (
-                <p className="font-semibold text-gray-700">
-                  Add <strong className="text-red-800">₹{499 - itemsTotal}</strong> more to unlock{' '}
-                  <strong className="text-emerald-700">FREE Delivery</strong>!
-                </p>
-              )}
+            {/* Delivery Address & Place Detection */}
+            <div
+              className={`bg-white p-4 rounded-2xl border shadow-sm flex items-center justify-between ${
+                isAddressComplete ? 'border-amber-200' : 'border-red-400 bg-red-50/40'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 overflow-hidden">
+                <MapPin size={18} className="text-red-800 mt-0.5 shrink-0" />
+                <div className="overflow-hidden">
+                  {isAddressComplete ? (
+                    <>
+                      <p className="text-xs font-bold text-gray-900">
+                        Delivering to <span className="text-red-800">{customer.name}</span> ({customer.phone})
+                      </p>
+                      <p className="text-[11px] text-gray-600 truncate">
+                        {customer.address} - <strong>{customer.pincode}</strong>{' '}
+                        {pinLookup.cityState && (
+                          <span className="text-emerald-700 font-semibold">({pinLookup.cityState})</span>
+                        )}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs font-bold text-red-800">Delivery Address Required</p>
+                      <p className="text-[11px] text-gray-600">Select or add a 6-digit PIN to see delivery date</p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowAddressModal(true)}
+                className="text-xs font-extrabold text-red-800 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-xl shrink-0 ml-2 transition"
+              >
+                {isAddressComplete ? 'Change' : 'Select / Add'}
+              </button>
+            </div>
+
+            {/* Delivery Speed & Place-Based Expected Date Selector */}
+            <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <Calendar size={14} className="text-red-800" />
+                  <span>Delivery Speed & Date</span>
+                </h3>
+                <span className="text-[10px] font-bold text-gray-500">
+                  {pinLookup.cityState || zoneInfo.zoneName}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* Standard Delivery Option */}
+                <button
+                  type="button"
+                  onClick={() => setDeliverySpeed('STANDARD')}
+                  className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                    deliverySpeed === 'STANDARD'
+                      ? 'bg-red-50 border-red-800 shadow-sm'
+                      : 'bg-amber-50/40 border-amber-200 hover:border-red-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-gray-900 flex items-center gap-1">
+                      <Truck size={13} className="text-red-800" /> Standard
+                    </span>
+                    <span className="text-[11px] font-black text-emerald-700">
+                      {isFreeDelivery ? 'FREE' : `₹${zoneInfo.baseFee}`}
+                    </span>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-[10px] text-gray-500 block">Expected by:</span>
+                    <span className="text-[11px] font-extrabold text-gray-900">
+                      {standardDateObj.display}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Fast / Express Delivery Option (+₹60) */}
+                <button
+                  type="button"
+                  onClick={() => setDeliverySpeed('EXPRESS')}
+                  className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                    deliverySpeed === 'EXPRESS'
+                      ? 'bg-amber-100/90 border-red-800 shadow-sm'
+                      : 'bg-amber-50/40 border-amber-200 hover:border-red-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-red-900 flex items-center gap-1">
+                      <Zap size={13} className="text-amber-600 fill-amber-500" /> Fast Express
+                    </span>
+                    <span className="text-[11px] font-black text-red-800">
+                      +₹{EXPRESS_FEE}
+                    </span>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-[10px] text-gray-600 block">Priority arrival by:</span>
+                    <span className="text-[11px] font-extrabold text-red-900">
+                      {expressDateObj.display}
+                    </span>
+                  </div>
+                </button>
+              </div>
             </div>
 
             {/* Cart Items */}
@@ -685,11 +843,9 @@ function CartDrawer() {
             <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-black text-gray-900">Bill Details</h3>
-                {customer.pincode.length === 6 && (
-                  <span className="text-[10px] font-bold bg-amber-100 text-red-900 px-2.5 py-1 rounded-full">
-                    ETA: {zoneInfo.eta}
-                  </span>
-                )}
+                <span className="text-[10px] font-bold bg-amber-100 text-red-900 px-2.5 py-1 rounded-full">
+                  By {selectedDateObj.display}
+                </span>
               </div>
 
               <div className="space-y-2 text-xs">
@@ -723,7 +879,7 @@ function CartDrawer() {
                   <span className="flex items-center gap-1.5 text-gray-600">
                     <Truck size={14} className="text-gray-400" />
                     <span>
-                      Delivery ({customer.pincode.length === 6 ? zoneInfo.zoneName : 'Zone'})
+                      Base Delivery ({customer.pincode.length === 6 ? zoneInfo.zoneName : 'Zone'})
                     </span>
                   </span>
                   <div className="flex items-center gap-2 font-bold">
@@ -733,6 +889,16 @@ function CartDrawer() {
                     </span>
                   </div>
                 </div>
+
+                {deliverySpeed === 'EXPRESS' && (
+                  <div className="flex justify-between items-center text-red-800 font-bold">
+                    <span className="flex items-center gap-1.5">
+                      <Zap size={14} className="text-amber-600 fill-amber-500" />
+                      <span>Fast Express Delivery Charge</span>
+                    </span>
+                    <span>+₹{expressCharge}</span>
+                  </div>
+                )}
 
                 <div className="flex justify-between items-center">
                   <span className="flex items-center gap-1.5 text-gray-600">
@@ -753,7 +919,7 @@ function CartDrawer() {
                   <div>
                     <p className="font-black text-xs text-emerald-900">Your Total Savings</p>
                     <p className="text-[11px] text-emerald-700">
-                      Includes ₹{deliverySavings + couponDiscount} saved via free delivery & coupons
+                      Includes ₹{deliverySavings + couponDiscount} saved via free standard shipping & coupons
                     </p>
                   </div>
                   <span className="font-black text-base text-emerald-800">₹{totalSavings}</span>
@@ -834,44 +1000,6 @@ function CartDrawer() {
                   );
                 })}
               </div>
-            </div>
-
-            {/* Delivery Address */}
-            <div
-              className={`bg-white p-4 rounded-2xl border shadow-sm flex items-center justify-between ${
-                isAddressComplete ? 'border-amber-200' : 'border-red-400 bg-red-50/40'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 overflow-hidden">
-                <MapPin size={18} className="text-red-800 mt-0.5 shrink-0" />
-                <div className="overflow-hidden">
-                  {isAddressComplete ? (
-                    <>
-                      <p className="text-xs font-bold text-gray-900">
-                        Delivering to <span className="text-red-800">{customer.name}</span> ({customer.phone})
-                      </p>
-                      <p className="text-[11px] text-gray-600 truncate">
-                        {customer.address} - <strong>{customer.pincode}</strong>{' '}
-                        {pinLookup.cityState && (
-                          <span className="text-emerald-700 font-semibold">({pinLookup.cityState})</span>
-                        )}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-xs font-bold text-red-800">Delivery Address Required</p>
-                      <p className="text-[11px] text-gray-600">Select or add a 6-digit PIN delivery address</p>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <button
-                onClick={() => setShowAddressModal(true)}
-                className="text-xs font-extrabold text-red-800 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-xl shrink-0 ml-2 transition"
-              >
-                {isAddressComplete ? 'Change' : 'Select / Add'}
-              </button>
             </div>
           </div>
         )}
@@ -1088,8 +1216,7 @@ function CartDrawer() {
                   )}
                   {!pinLookup.checking && pinLookup.valid && pinLookup.cityState && (
                     <p className="text-[11px] text-emerald-700 font-bold mt-1">
-                      📍 {pinLookup.cityState} • {zoneInfo.zoneName} (
-                      {itemsTotal >= 499 ? 'FREE Delivery' : `₹${zoneInfo.baseFee}`})
+                      📍 {pinLookup.cityState} • Standard by {standardDateObj.display} | Express by {expressDateObj.display}
                     </p>
                   )}
                 </div>
