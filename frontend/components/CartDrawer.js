@@ -12,7 +12,7 @@ import {
   Package,
   ChevronRight,
   ChevronUp,
-  Mic,
+  PhoneCall,
   DoorOpen,
   ShieldCheck,
   BellOff,
@@ -111,7 +111,10 @@ function CartDrawer() {
 
   const items = cartItems || [];
 
-  const [selectedInstruction, setSelectedInstruction] = useState('door');
+  // Multi-select delivery instruction checkboxes + custom note
+  const [selectedInstructions, setSelectedInstructions] = useState(['Leave at door']);
+  const [customDeliveryNote, setCustomDeliveryNote] = useState('');
+
   const [deliverySpeed, setDeliverySpeed] = useState('STANDARD');
   const [showGstinInput, setShowGstinInput] = useState(false);
   const [gstin, setGstin] = useState('');
@@ -323,6 +326,17 @@ function CartDrawer() {
   );
   const totalSavings = itemSavings + deliverySavings + couponDiscount;
 
+  const toggleInstruction = (title) => {
+    setSelectedInstructions((prev) =>
+      prev.includes(title) ? prev.filter((item) => item !== title) : [...prev, title]
+    );
+  };
+
+  const formattedDeliveryInstruction = [
+    ...selectedInstructions,
+    ...(customDeliveryNote.trim() ? [`Note: ${customDeliveryNote.trim()}`] : []),
+  ].join(', ');
+
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
     if (!couponCode.trim()) return;
@@ -434,7 +448,7 @@ function CartDrawer() {
         expressFee: expressCharge,
         totalPrice: grandTotal,
         paymentMethod,
-        deliveryInstruction: selectedInstruction,
+        deliveryInstruction: formattedDeliveryInstruction || 'Standard delivery',
         gstinNumber: gstin,
         couponCode: appliedCoupon ? appliedCoupon.code : '',
       };
@@ -453,6 +467,7 @@ function CartDrawer() {
           paymentMethod,
           deliverySpeed,
           expectedDate: selectedDateObj.display,
+          instruction: formattedDeliveryInstruction,
           customer: { ...customer },
         });
         setOrderSuccess(true);
@@ -518,6 +533,7 @@ function CartDrawer() {
               paymentMethod,
               deliverySpeed,
               expectedDate: selectedDateObj.display,
+              instruction: formattedDeliveryInstruction,
               customer: { ...customer },
             });
             setOrderSuccess(true);
@@ -545,11 +561,11 @@ function CartDrawer() {
   };
 
   const deliveryInstructions = [
-    { id: 'record', title: 'Record voice', desc: 'Tap here and hold', icon: Mic },
     { id: 'door', title: 'Leave at door', desc: 'Drop at doorstep', icon: DoorOpen },
     { id: 'guard', title: 'Leave with guard', desc: 'Security desk', icon: ShieldCheck },
     { id: 'ring', title: 'Ring doorbell', desc: 'Press main bell', icon: Bell },
     { id: 'silent', title: 'Avoid calling', desc: 'Do not ring bell', icon: BellOff },
+    { id: 'call', title: 'Call on arrival', desc: 'Call at main gate', icon: PhoneCall },
   ];
 
   return (
@@ -597,9 +613,9 @@ function CartDrawer() {
                       ?.slice(-6)
                       .toUpperCase()}\nItems: ${lastOrderDetails.items}\nSpeed: ${
                       lastOrderDetails.deliverySpeed === 'EXPRESS' ? 'Express Fast Delivery' : 'Standard Delivery'
-                    }\nExpected By: ${lastOrderDetails.expectedDate}\nTotal: ₹${
-                      lastOrderDetails.total
-                    } (${lastOrderDetails.paymentMethod})\nName: ${
+                    }\nExpected By: ${lastOrderDetails.expectedDate}${
+                      lastOrderDetails.instruction ? `\nInstructions: ${lastOrderDetails.instruction}` : ''
+                    }\nTotal: ₹${lastOrderDetails.total} (${lastOrderDetails.paymentMethod})\nName: ${
                       lastOrderDetails.customer.name
                     } (${lastOrderDetails.customer.phone})\nAddress: ${
                       lastOrderDetails.customer.address
@@ -695,7 +711,6 @@ function CartDrawer() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                {/* Standard Delivery Option */}
                 <button
                   type="button"
                   onClick={() => setDeliverySpeed('STANDARD')}
@@ -721,7 +736,6 @@ function CartDrawer() {
                   </div>
                 </button>
 
-                {/* Fast / Express Delivery Option (+₹60) */}
                 <button
                   type="button"
                   onClick={() => setDeliverySpeed('EXPRESS')}
@@ -975,21 +989,27 @@ function CartDrawer() {
               )}
             </div>
 
-            {/* Delivery Instructions */}
+            {/* Multi-Select Delivery Instructions Checkboxes + Custom Note */}
             <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm space-y-3">
-              <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">
-                Delivery Instructions
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">
+                  Delivery Instructions
+                </h3>
+                <span className="text-[10px] font-bold text-gray-400">
+                  Select one or more
+                </span>
+              </div>
 
               <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
                 {deliveryInstructions.map((item) => {
                   const Icon = item.icon;
-                  const isSelected = selectedInstruction === item.id;
+                  const isSelected = selectedInstructions.includes(item.title);
 
                   return (
                     <button
+                      type="button"
                       key={item.id}
-                      onClick={() => setSelectedInstruction(item.id)}
+                      onClick={() => toggleInstruction(item.title)}
                       className={`min-w-[115px] max-w-[125px] p-3 rounded-2xl border text-left transition flex flex-col justify-between shrink-0 h-24 relative ${
                         isSelected
                           ? 'bg-red-50 border-red-800 shadow-sm'
@@ -1019,6 +1039,14 @@ function CartDrawer() {
                   );
                 })}
               </div>
+
+              <input
+                type="text"
+                placeholder="Optional note for rider (e.g. Flat 302, Call on WhatsApp)..."
+                value={customDeliveryNote}
+                onChange={(e) => setCustomDeliveryNote(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-xl bg-amber-50/50 border border-amber-200 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-800"
+              />
             </div>
           </div>
         )}
