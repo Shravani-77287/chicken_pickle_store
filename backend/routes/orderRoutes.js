@@ -73,7 +73,7 @@ const extractUserId = (req) => {
   return null;
 };
 
-// POST /api/orders - Create Order, Deduct Stock & Broadcast Live Event
+// POST /api/orders - Create Order, Save Product Image Snapshot & Deduct Stock
 router.post('/', async (req, res) => {
   try {
     const {
@@ -105,11 +105,13 @@ router.post('/', async (req, res) => {
       const qty = Math.max(1, Number(item.quantity) || 1);
       let unitPrice = Number(item.price) || 0;
       let productName = item.name;
+      let productImage = item.image || '';
 
       if (item.product && mongoose.Types.ObjectId.isValid(item.product)) {
         const dbProduct = await Product.findById(item.product);
         if (dbProduct) {
           productName = dbProduct.name;
+          productImage = dbProduct.images?.[0] || productImage;
           const dbVariant = dbProduct.variants?.find((v) => v.weight === item.weight);
           if (dbVariant) {
             if (dbVariant.stock !== undefined && dbVariant.stock < qty) {
@@ -131,6 +133,7 @@ router.post('/', async (req, res) => {
         quantity: qty,
         price: unitPrice,
         weight: item.weight || '250g',
+        image: productImage,
         product: item.product || null,
       });
     }
@@ -194,7 +197,6 @@ router.post('/', async (req, res) => {
       }
     }
 
-    // Broadcast real-time order & stock update to connected Admin / Storefront clients
     const io = req.app.get('io');
     if (io) {
       io.emit('new-order', order);
@@ -224,7 +226,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/orders/my-orders - Customer: Fetch logged-in user's orders
+// GET /api/orders/my-orders - Customer: Fetch logged-in user's orders WITH product images
 router.get('/my-orders', requireCustomer, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -233,7 +235,10 @@ router.get('/my-orders', requireCustomer, async (req, res) => {
       conditions.push({ 'customer.phone': user.phone });
     }
 
-    const orders = await Order.find({ $or: conditions }).sort({ createdAt: -1 });
+    const orders = await Order.find({ $or: conditions })
+      .populate('orderItems.product', 'images slug')
+      .sort({ createdAt: -1 });
+
     res.json(orders);
   } catch (error) {
     res.status(500).json({ message: 'Failed to load your orders' });
@@ -295,13 +300,18 @@ router.put('/:id/cancel', requireCustomer, async (req, res) => {
       }
     }
 
+    const populatedOrder = await Order.findById(order._id).populate(
+      'orderItems.product',
+      'images slug'
+    );
+
     const io = req.app.get('io');
     if (io) {
-      io.emit('order-updated', order);
+      io.emit('order-updated', populatedOrder || order);
       io.emit('stock-updated');
     }
 
-    res.json({ message: 'Order cancelled and stock restored', order });
+    res.json({ message: 'Order cancelled and stock restored', order: populatedOrder || order });
   } catch (error) {
     res.status(500).json({ message: 'Failed to cancel order' });
   }
@@ -310,7 +320,9 @@ router.put('/:id/cancel', requireCustomer, async (req, res) => {
 // GET /api/orders - Admin: Get all orders
 router.get('/', requireAdmin, async (req, res) => {
   try {
-    const orders = await Order.find().sort({ createdAt: -1 });
+    const orders = await Order.find()
+      .populate('orderItems.product', 'images slug')
+      .sort({ createdAt: -1 });
     res.json(orders);
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch orders' });
@@ -325,7 +337,10 @@ router.get('/track/:identifier', async (req, res) => {
       ? { $or: [{ _id: identifier }, { 'customer.phone': identifier }] }
       : { 'customer.phone': identifier };
 
-    const orders = await Order.find(query).sort({ createdAt: -1 });
+    const orders = await Order.find(query)
+      .populate('orderItems.product', 'images slug')
+      .sort({ createdAt: -1 });
+
     if (!orders || orders.length === 0) {
       return res.status(404).json({ message: 'No orders found for this phone number or order ID.' });
     }
@@ -363,7 +378,11 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
     if (courierPartner !== undefined) existingOrder.courierPartner = courierPartner.trim();
     if (trackingId !== undefined) existingOrder.trackingId = trackingId.trim();
 
-    const order = await existingOrder.save();
+    const savedOrder = await existingOrder.save();
+    const order = await Order.findById(savedOrder._id).populate(
+      'orderItems.product',
+      'images slug'
+    );
 
     const io = req.app.get('io');
     if (io) {

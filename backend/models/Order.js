@@ -20,6 +20,7 @@ const orderSchema = new mongoose.Schema(
         quantity: { type: Number, required: true, min: 1 },
         price: { type: Number, required: true },
         weight: { type: String, required: true },
+        image: { type: String, default: '' },
         product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
       },
     ],
