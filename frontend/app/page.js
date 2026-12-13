@@ -300,24 +300,49 @@ export default function HomePage() {
       {/* Search, Spice Filter, Wishlist & Sort Controls */}
       <section className="max-w-6xl mx-auto px-4 mb-8 space-y-4">
         <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          {/* Search Input */}
+         
+          {/* Search Input + Voice Search Button */}
           <div className="relative flex-1">
             <Search size={16} className="absolute left-3.5 top-3 text-gray-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search pickles (e.g., Boneless, Gongura, Garlic)..."
-              className="w-full pl-10 pr-8 py-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-xs font-semibold text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-800"
+              placeholder={
+                isListening
+                  ? 'Listening... speak pickle name (e.g. Gongura, Boneless)...'
+                  : 'Search pickles by name, spice or click mic to speak...'
+              }
+              className={`w-full pl-10 pr-16 py-2.5 bg-amber-50/50 border rounded-xl text-xs font-semibold text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-800 ${
+                isListening ? 'border-red-600 ring-2 ring-red-200' : 'border-amber-200'
+              }`}
             />
-            {searchQuery && (
+
+            <div className="absolute right-2.5 top-2 flex items-center gap-1">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="p-1 text-gray-400 hover:text-gray-600"
+                  title="Clear Search"
+                >
+                  <X size={14} />
+                </button>
+              )}
+
               <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600"
+                type="button"
+                onClick={handleVoiceSearch}
+                title={isListening ? 'Stop Listening' : 'Search by Voice'}
+                className={`p-1.5 rounded-lg transition ${
+                  isListening
+                    ? 'bg-red-800 text-white animate-pulse'
+                    : 'bg-amber-100 text-red-900 hover:bg-amber-200'
+                }`}
               >
-                <X size={15} />
+                {isListening ? <MicOff size={14} /> : <Mic size={14} />}
               </button>
-            )}
+            </div>
           </div>
 
           {/* Sort Dropdown */}
