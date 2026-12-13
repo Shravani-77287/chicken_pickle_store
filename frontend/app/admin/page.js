@@ -928,6 +928,21 @@ export default function AdminDashboard() {
                             GSTIN: {order.gstinNumber}
                           </p>
                         )}
+                        {order.deliveryInstruction && (
+                          <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                            📋 Delivery Note:{' '}
+                            {order.deliveryInstruction === 'door'
+                              ? 'Leave at door'
+                              : order.deliveryInstruction === 'guard'
+                              ? 'Leave with guard'
+                              : order.deliveryInstruction === 'ring'
+                              ? 'Ring doorbell'
+                              : order.deliveryInstruction === 'silent'
+                              ? 'Avoid calling'
+                              : order.deliveryInstruction}
+                          </p>
+                        )}
+                        
                         <div className="pt-1">
                           <Link
                             href={`/invoice/${order._id}`}
