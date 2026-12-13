@@ -13,6 +13,7 @@ const orderSchema = new mongoose.Schema(
       phone: { type: String, required: true, trim: true },
       address: { type: String, required: true, trim: true },
       pincode: { type: String, required: true, trim: true },
+      cityState: { type: String, default: '', trim: true },
     },
     orderItems: [
       {
@@ -28,6 +29,13 @@ const orderSchema = new mongoose.Schema(
     discountPrice: { type: Number, default: 0 },
     shippingPrice: { type: Number, default: 0 },
     shippingZone: { type: String, default: 'Standard Delivery' },
+    deliverySpeed: {
+      type: String,
+      enum: ['STANDARD', 'EXPRESS'],
+      default: 'STANDARD',
+    },
+    expressFee: { type: Number, default: 0 },
+    estimatedDeliveryDate: { type: String, default: '', trim: true },
     handlingPrice: { type: Number, default: 12 },
     totalPrice: { type: Number, required: true },
     paymentMethod: { type: String, required: true },

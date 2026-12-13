@@ -10,25 +10,42 @@ const User = require('../models/User');
 const { sendOrderEmail } = require('../utils/mailer');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'chicken_pickle_secret_key_2026';
+const EXPRESS_DELIVERY_CHARGE = 60;
 
-// Zone-based Indian PIN shipping calculator
-const calculateZoneShipping = (pincode, itemsTotal) => {
+// Zone-based Indian PIN shipping & estimated delivery date calculator
+const calculateZoneShippingAndDate = (pincode, itemsTotal, deliverySpeed = 'STANDARD') => {
   const cleanPin = String(pincode || '').trim();
   const prefix2 = cleanPin.slice(0, 2);
+  const isExpress = deliverySpeed === 'EXPRESS';
 
   let zone = 'Rest of India';
   let baseCharge = 70;
+  let transitDays = isExpress ? 3 : 6;
 
   if (['50', '51', '52', '53'].includes(prefix2)) {
     zone = 'Telangana & AP (Local)';
     baseCharge = 30;
+    transitDays = isExpress ? 1 : 2;
   } else if (['56', '60', '40', '11', '70', '38'].includes(prefix2)) {
     zone = 'Metro & South Zone';
     baseCharge = 50;
+    transitDays = isExpress ? 2 : 4;
   }
 
   const shippingPrice = itemsTotal >= 499 ? 0 : baseCharge;
-  return { shippingPrice, baseCharge, zone };
+  const expressFee = isExpress ? EXPRESS_DELIVERY_CHARGE : 0;
+
+  const targetDate = new Date();
+  targetDate.setDate(targetDate.getDate() + transitDays);
+  const estimatedDeliveryDate = targetDate.toISOString().slice(0, 10); // YYYY-MM-DD
+
+  return {
+    shippingPrice,
+    expressFee,
+    baseCharge,
+    zone,
+    estimatedDeliveryDate,
+  };
 };
 
 const requireAdmin = (req, res, next) => {
@@ -73,7 +90,7 @@ const extractUserId = (req) => {
   return null;
 };
 
-// POST /api/orders - Create Order, Save Product Image Snapshot & Deduct Stock
+// POST /api/orders - Create Order with Place-Based Delivery Date & Express Option
 router.post('/', async (req, res) => {
   try {
     const {
@@ -84,6 +101,7 @@ router.post('/', async (req, res) => {
       deliveryInstruction,
       gstinNumber,
       couponCode,
+      deliverySpeed,
     } = req.body;
 
     if (!customer?.name || !customer?.phone || !customer?.address || !customer?.pincode) {
@@ -157,9 +175,19 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const { shippingPrice, zone } = calculateZoneShipping(customer.pincode, calculatedItemsPrice);
+    const normalizedSpeed = deliverySpeed === 'EXPRESS' ? 'EXPRESS' : 'STANDARD';
+    const {
+      shippingPrice,
+      expressFee,
+      zone,
+      estimatedDeliveryDate,
+    } = calculateZoneShippingAndDate(customer.pincode, calculatedItemsPrice, normalizedSpeed);
+
     const handlingPrice = 12;
-    const totalPrice = Math.max(0, calculatedItemsPrice - discountPrice + shippingPrice + handlingPrice);
+    const totalPrice = Math.max(
+      0,
+      calculatedItemsPrice - discountPrice + shippingPrice + expressFee + handlingPrice
+    );
 
     const paymentStatus = paymentResult?.status === 'COMPLETED' ? 'PAID' : 'PENDING';
     const userId = extractUserId(req);
@@ -171,12 +199,16 @@ router.post('/', async (req, res) => {
         phone: customer.phone.trim(),
         address: customer.address.trim(),
         pincode: customer.pincode.trim(),
+        cityState: (customer.cityState || '').trim(),
       },
       orderItems: verifiedItems,
       itemsPrice: calculatedItemsPrice,
       discountPrice,
       shippingPrice,
       shippingZone: zone,
+      deliverySpeed: normalizedSpeed,
+      expressFee,
+      estimatedDeliveryDate,
       handlingPrice,
       totalPrice,
       paymentMethod: paymentMethod || 'Cash on Delivery (COD)',
@@ -212,6 +244,8 @@ router.post('/', async (req, res) => {
           html: `
             <h2>Thank you for your order, ${order.customer.name}!</h2>
             <p>We have started preparing your fresh batch of homestyle chicken pickle.</p>
+            <p><strong>Delivery Mode:</strong> ${normalizedSpeed === 'EXPRESS' ? 'Fast / Express Delivery ⚡' : 'Standard Delivery'}</p>
+            <p><strong>Expected Delivery Date:</strong> ${estimatedDeliveryDate}</p>
             <p><strong>Order Total:</strong> ₹${order.totalPrice} (${order.paymentMethod})</p>
             <p><strong>Delivery Address:</strong> ${order.customer.address} - ${order.customer.pincode}</p>
           `,
@@ -350,10 +384,17 @@ router.get('/track/:identifier', async (req, res) => {
   }
 });
 
-// PUT /api/orders/:id/status - Admin: Update status, paymentStatus, courier & tracking ID
+// PUT /api/orders/:id/status - Admin: Update status, paymentStatus, delivery date, courier & tracking ID
 router.put('/:id/status', requireAdmin, async (req, res) => {
   try {
-    const { status, paymentStatus, courierPartner, trackingId } = req.body;
+    const {
+      status,
+      paymentStatus,
+      courierPartner,
+      trackingId,
+      estimatedDeliveryDate,
+    } = req.body;
+
     const existingOrder = await Order.findById(req.params.id);
     if (!existingOrder) return res.status(404).json({ message: 'Order not found' });
 
@@ -377,6 +418,9 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
     if (paymentStatus) existingOrder.paymentStatus = paymentStatus;
     if (courierPartner !== undefined) existingOrder.courierPartner = courierPartner.trim();
     if (trackingId !== undefined) existingOrder.trackingId = trackingId.trim();
+    if (estimatedDeliveryDate !== undefined) {
+      existingOrder.estimatedDeliveryDate = estimatedDeliveryDate.trim();
+    }
 
     const savedOrder = await existingOrder.save();
     const order = await Order.findById(savedOrder._id).populate(
@@ -399,6 +443,7 @@ router.put('/:id/status', requireAdmin, async (req, res) => {
           html: `
             <h3>Hi ${order.customer.name},</h3>
             <p>Your Chicken Pickle Store order status has been updated to: <strong>${order.status}</strong>.</p>
+            ${order.estimatedDeliveryDate ? `<p><strong>Expected Delivery Date:</strong> ${order.estimatedDeliveryDate}</p>` : ''}
             ${order.trackingId ? `<p><strong>Courier:</strong> ${order.courierPartner || 'Partner'} | <strong>Tracking ID:</strong> ${order.trackingId}</p>` : ''}
           `,
         });
