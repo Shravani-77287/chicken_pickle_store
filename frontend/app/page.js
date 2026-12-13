@@ -37,6 +37,7 @@ export default function HomePage() {
   // Wishlist State
   const [wishlistIds, setWishlistIds] = useState([]);
   const [onlyWishlist, setOnlyWishlist] = useState(false);
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   // Search, Filter & Sort States
   const [searchQuery, setSearchQuery] = useState('');
@@ -170,6 +171,12 @@ export default function HomePage() {
       if (onlyWishlist && !wishlistIds.includes(product._id)) {
         return false;
       }
+      if (inStockOnly) {
+        const hasAvailableStock = (product.variants || []).some(
+          (v) => v.stock === undefined || v.stock > 0
+        );
+        if (!hasAvailableStock) return false;
+      }
 
       const matchesSpice =
         spiceFilter === 'All' ||
@@ -204,6 +211,7 @@ export default function HomePage() {
     setSpiceFilter('All');
     setSortBy('newest');
     setOnlyWishlist(false);
+    setInStockOnly(false);
   };
 
   return (
@@ -393,6 +401,27 @@ export default function HomePage() {
             );
           })}
         </div>
+        {/* In Stock Only Toggle Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={inStockOnly}
+            onClick={() => setInStockOnly((prev) => !prev)}
+            className="inline-flex items-center gap-2 bg-white border border-amber-200 px-3.5 py-1.5 rounded-full text-xs font-bold text-gray-800 hover:bg-amber-100/60 transition whitespace-nowrap"
+          >
+            <span
+              className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                inStockOnly ? 'bg-emerald-600' : 'bg-gray-300'
+              }`}
+            >
+              <span
+                className={`w-3 h-3 rounded-full bg-white shadow transform transition-transform ${
+                  inStockOnly ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </span>
+            <span>In Stock Only</span>
+          </button>
       </section>
 
       {/* Product Catalog */}
