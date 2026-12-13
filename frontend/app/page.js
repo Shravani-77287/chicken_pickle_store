@@ -24,6 +24,8 @@ import {
   Mic,
   MicOff,
   RotateCcw,
+  Mail,
+  Phone,
 } from 'lucide-react';
 
 const SPICE_FILTERS = ['All', 'Mild', 'Medium', 'Spicy', 'Extra Fiery'];
@@ -44,8 +46,9 @@ export default function HomePage() {
   const [onlyWishlist, setOnlyWishlist] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
 
-  // Customer Auth State
+  // Customer Auth & Profile Modal State
   const [customerUser, setCustomerUser] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   const fetchProducts = async () => {
     try {
@@ -79,7 +82,17 @@ export default function HomePage() {
       const rawUser = localStorage.getItem('customer_user');
       if (rawUser) {
         setCustomerUser(JSON.parse(rawUser));
+      } else if (localStorage.getItem('customer_token')) {
+        API.get('/auth/me')
+          .then((res) => {
+            if (res.data) {
+              setCustomerUser(res.data);
+              localStorage.setItem('customer_user', JSON.stringify(res.data));
+            }
+          })
+          .catch(() => {});
       }
+
       const savedWish = localStorage.getItem('pickle_wishlist');
       if (savedWish) {
         setWishlist(JSON.parse(savedWish));
@@ -100,6 +113,7 @@ export default function HomePage() {
     localStorage.removeItem('customer_token');
     localStorage.removeItem('customer_user');
     setCustomerUser(null);
+    setShowProfileModal(false);
   };
 
   const toggleWishlist = (productId) => {
@@ -157,7 +171,7 @@ export default function HomePage() {
     setInStockOnly(false);
   };
 
-  // Filtered & Sorted Products (all filter states included in dependencies)
+  // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
@@ -247,11 +261,25 @@ export default function HomePage() {
                   <Package size={14} className="text-red-800" />
                   <span>My Orders</span>
                 </Link>
+
+                {/* Customer Profile Icon Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(true)}
+                  className="text-xs font-bold text-red-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3 py-2 rounded-full transition inline-flex items-center gap-1.5"
+                  title="View My Profile"
+                >
+                  <span className="w-5 h-5 rounded-full bg-red-800 text-white flex items-center justify-center">
+                    <User size={12} />
+                  </span>
+                  <span>{customerUser.name ? customerUser.name.split(' ')[0] : 'Profile'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleLogoutCustomer}
                   className="text-xs font-bold text-red-800 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-full transition inline-flex items-center gap-1"
-                  title={`Signed in as ${customerUser.name}`}
+                  title="Logout"
                 >
                   <LogOut size={13} />
                   <span className="hidden sm:inline">Logout</span>
@@ -689,6 +717,64 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      {/* CUSTOMER PROFILE MODAL */}
+      {showProfileModal && customerUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-xl border border-amber-200 relative">
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(false)}
+              className="absolute right-4 top-4 p-1.5 text-gray-500 hover:text-gray-800 bg-amber-100 rounded-full"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="text-center pt-2">
+              <div className="w-16 h-16 bg-red-800 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 font-black text-2xl shadow-md">
+                {customerUser.name ? customerUser.name.charAt(0).toUpperCase() : <User size={28} />}
+              </div>
+              <h3 className="text-lg font-black text-gray-900">{customerUser.name || 'Customer'}</h3>
+              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-3 py-0.5 rounded-full inline-block mt-1">
+                Verified Pickle Lover
+              </span>
+            </div>
+
+            <div className="bg-amber-50/70 p-4 rounded-2xl space-y-2.5 text-xs border border-amber-200">
+              <div className="flex items-center justify-between border-b border-amber-200/70 pb-2">
+                <span className="text-gray-500 flex items-center gap-1.5">
+                  <Mail size={13} className="text-red-800" /> Email:
+                </span>
+                <span className="font-bold text-gray-900">{customerUser.email || 'N/A'}</span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 flex items-center gap-1.5">
+                  <Phone size={13} className="text-red-800" /> Phone:
+                </span>
+                <span className="font-bold text-gray-900">{customerUser.phone || 'Not added'}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <Link
+                href="/orders"
+                onClick={() => setShowProfileModal(false)}
+                className="bg-red-800 hover:bg-red-900 text-white text-xs font-bold py-2.5 rounded-xl text-center transition"
+              >
+                My Orders
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogoutCustomer}
+                className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold py-2.5 rounded-xl transition"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <CartDrawer />
     </div>

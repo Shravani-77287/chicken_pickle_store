@@ -33,6 +33,7 @@ import {
   Volume2,
   Zap,
   Calendar,
+  User,
 } from 'lucide-react';
 
 const getDefaultBatchDates = () => {
@@ -201,7 +202,13 @@ export default function AdminDashboard() {
       setTrackingDrafts(drafts);
 
       if (profileRes.data) {
-        setAdminProfile(profileRes.data);
+       setAdminProfile(
+        profileRes.data || {
+          name: 'Store Owner',
+          email: 'owner@chickenpicklestore.in',
+          role: 'admin',
+        }
+      );
       }
     } catch (error) {
       if (error.response?.status === 401 || error.response?.status === 403) {
@@ -649,6 +656,18 @@ export default function AdminDashboard() {
                 >
                   Coupons ({coupons.length})
                 </button>
+
+                <button
+                type="button"
+                onClick={() => setShowAdminProfileModal(true)}
+                className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-amber-50 text-red-900 border border-amber-200 hover:bg-amber-100 transition"
+                title="View Admin Profile"
+              >
+                <span className="w-5 h-5 rounded-full bg-red-800 text-white flex items-center justify-center">
+                  <User size={12} />
+                </span>
+                <span>{adminProfile?.name ? adminProfile.name.split(' ')[0] : 'Profile'}</span>
+              </button>
               </div>
 
               <button
@@ -942,7 +961,7 @@ export default function AdminDashboard() {
                               : order.deliveryInstruction}
                           </p>
                         )}
-                        
+
                         <div className="pt-1">
                           <Link
                             href={`/invoice/${order._id}`}
