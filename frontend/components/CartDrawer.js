@@ -112,7 +112,7 @@ function CartDrawer() {
   const items = cartItems || [];
 
   const [selectedInstruction, setSelectedInstruction] = useState('door');
-  const [deliverySpeed, setDeliverySpeed] = useState('STANDARD'); // 'STANDARD' or 'EXPRESS'
+  const [deliverySpeed, setDeliverySpeed] = useState('STANDARD');
   const [showGstinInput, setShowGstinInput] = useState(false);
   const [gstin, setGstin] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Razorpay (Cards / UPI / NetBanking)');
@@ -424,7 +424,7 @@ function CartDrawer() {
           quantity: item.quantity,
           price: item.selectedVariant?.price || 0,
           weight: item.selectedVariant?.weight || 'Standard',
-          image: item.images?.[0] || '',
+          image: item.images?.[0] || item.image || '',
           product: item._id,
         })),
         itemsPrice: itemsTotal,
@@ -749,7 +749,7 @@ function CartDrawer() {
               </div>
             </div>
 
-            {/* Cart Items */}
+            {/* Cart Items WITH Product Images */}
             <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-black text-gray-500 uppercase tracking-wider">Ordered Items</h3>
@@ -761,34 +761,53 @@ function CartDrawer() {
                   Clear All
                 </button>
               </div>
-              {items.map((item) => (
-                <div
-                  key={`${item._id}-${item.selectedVariant?.weight}`}
-                  className="flex items-center justify-between text-xs py-2.5 border-b border-gray-100 last:border-none"
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-bold text-gray-900 text-sm">{item.name}</p>
-                    <p className="text-gray-500 text-[11px]">{item.selectedVariant?.weight} Jar</p>
-                    <p className="font-black text-red-800">₹{item.selectedVariant?.price}</p>
-                  </div>
+              {items.map((item) => {
+                const thumbUrl = item.images?.[0] || item.image || '';
+                return (
+                  <div
+                    key={`${item._id}-${item.selectedVariant?.weight}`}
+                    className="flex items-center justify-between gap-3 text-xs py-2.5 border-b border-gray-100 last:border-none"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt={item.name}
+                          className="w-14 h-14 rounded-xl object-cover border border-amber-200 bg-amber-50 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-xl border border-amber-200 bg-amber-100 text-red-800 flex items-center justify-center shrink-0">
+                          <Package size={20} />
+                        </div>
+                      )}
 
-                  <div className="flex items-center gap-2.5 bg-amber-100/80 px-3 py-1.5 rounded-xl border border-amber-200">
-                    <button
-                      onClick={() => updateQuantity(item._id, item.selectedVariant?.weight, item.quantity - 1)}
-                      className="text-red-900 hover:text-black font-black px-1"
-                    >
-                      -
-                    </button>
-                    <span className="font-black text-gray-900 px-1">{item.quantity}</span>
-                    <button
-                      onClick={() => updateQuantity(item._id, item.selectedVariant?.weight, item.quantity + 1)}
-                      className="text-red-900 hover:text-black font-black px-1"
-                    >
-                      +
-                    </button>
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-bold text-gray-900 text-sm leading-snug line-clamp-2">
+                          {item.name}
+                        </p>
+                        <p className="text-gray-500 text-[11px]">{item.selectedVariant?.weight} Jar</p>
+                        <p className="font-black text-red-800">₹{item.selectedVariant?.price}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 bg-amber-100/80 px-3 py-1.5 rounded-xl border border-amber-200 shrink-0">
+                      <button
+                        onClick={() => updateQuantity(item._id, item.selectedVariant?.weight, item.quantity - 1)}
+                        className="text-red-900 hover:text-black font-black px-1"
+                      >
+                        -
+                      </button>
+                      <span className="font-black text-gray-900 px-1">{item.quantity}</span>
+                      <button
+                        onClick={() => updateQuantity(item._id, item.selectedVariant?.weight, item.quantity + 1)}
+                        className="text-red-900 hover:text-black font-black px-1"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Promo / Coupon Code Section */}
